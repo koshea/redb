@@ -1,6 +1,11 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 #![deny(clippy::all, clippy::pedantic, clippy::disallowed_methods)]
 #![allow(
+    dead_code,
+    unused_imports,
+    unused_variables,
+    unused_mut,
+    unused_parens,
     clippy::if_not_else,
     clippy::iter_not_returning_iterator,
     clippy::missing_errors_doc,
@@ -77,6 +82,12 @@ pub use db::{
     UntypedMultimapTableHandle, UntypedTableHandle,
 };
 pub use db::{CompactionMode, ConcurrencyMode};
+#[cfg(feature = "std")]
+pub use db::{
+    PlannedByteRange, PlannedBytesTable, PlannedKeyValue, PlannedReadOnlyDatabase,
+    PlannedReadTransaction, PlannedStrTable, PlannedValue, ReadOnlyPostHandoffCustody,
+    ReadOnlyReopenError, ReadOnlyReopenHandoff, ReadOnlyReopenResourcePlan,
+};
 pub use error::{
     BackendError, CommitError, CompactionError, CursorError, DatabaseError, Error, SavepointError,
     SetDurabilityError, StorageError, TableError, TransactionError,
@@ -152,3 +163,15 @@ fn create_tempfile() -> tempfile::NamedTempFile {
         tempfile::NamedTempFile::new().unwrap()
     }
 }
+
+#[cfg(feature = "std")]
+pub use transactions::NativeReadContextPlan;
+
+#[cfg(feature = "std")]
+pub use db::NativeCurrentReadPlan;
+
+#[cfg(feature = "std")]
+mod native_numerical_pool;
+#[cfg(feature = "std")]
+#[doc(hidden)]
+pub use native_numerical_pool::{NativeNumericalPool, NativeNumericalPoolError};
