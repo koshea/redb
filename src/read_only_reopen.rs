@@ -3,8 +3,6 @@
 //! The plan owns native file exclusion, not semantic validation or Source
 //! authority. First-party callers retain their already-admitted numerical
 //! reservation until this facade and every exclusively borrowed child drop.
-#[path = "read_only_cold_prepaid.rs"]
-mod cold_prepaid;
 use super::read_only_reopen_custody::{
     ReadOnlyFileBinding, ReadOnlyReopenBackend, ReadOnlyReopenFileCustody,
 };

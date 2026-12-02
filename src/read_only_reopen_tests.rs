@@ -248,9 +248,16 @@ fn native_readonly_handoff_refuses_second_public_plan_retaining_file_control() {
 #[test]
 fn native_readonly_original_backup_readonly_descriptor_supports_same_mode_handoff() {
     use crate::{ReadableTable, TableHandle};
-    let path = std::env::var_os("RIFFDB_PRIVATE_ORIGINAL_BACKUP_READONLY_PATH")
+    // Environment-gated: needs a root-owned immutable backup file, which an
+    // unprivileged test run cannot create.
+    let Some(path) = std::env::var_os("RIFFDB_PRIVATE_ORIGINAL_BACKUP_READONLY_PATH")
         .map(std::path::PathBuf::from)
-        .expect("root-owned genuine immutable backup descriptor fixture");
+    else {
+        eprintln!(
+            "skipped: set RIFFDB_PRIVATE_ORIGINAL_BACKUP_READONLY_PATH to a root-owned immutable backup file"
+        );
+        return;
+    };
     let before = std::fs::read(&path).unwrap();
     // File::open is the same read-only access mode used by the original
     // PinnedDirectory::open_file(read=true) backup producer. No chmod, proc-FD
@@ -371,9 +378,16 @@ fn native_readonly_original_descriptor_excludes_native_and_legacy_writers_throug
             Err(std::fs::TryLockError::WouldBlock)
         ));
     }
-    let path = std::env::var_os("RIFFDB_PRIVATE_ORIGINAL_BACKUP_READONLY_PATH")
+    // Environment-gated: needs a root-owned immutable backup file, which an
+    // unprivileged test run cannot create.
+    let Some(path) = std::env::var_os("RIFFDB_PRIVATE_ORIGINAL_BACKUP_READONLY_PATH")
         .map(std::path::PathBuf::from)
-        .expect("root-owned genuine immutable backup descriptor fixture");
+    else {
+        eprintln!(
+            "skipped: set RIFFDB_PRIVATE_ORIGINAL_BACKUP_READONLY_PATH to a root-owned immutable backup file"
+        );
+        return;
+    };
     let before = std::fs::read(&path).unwrap();
     let database = Builder::new()
         .open_read_only_maintenance_file(File::open(&path).unwrap())
