@@ -1,7 +1,6 @@
 //! Actual legacy cleanup prerequisite: a released native reader exposes a
 //! backlog independent of the next transaction's new logical mutation count.
 use super::*;
-#[cfg(feature = "experimental-api-5")]
 use crate::ReadableTable;
 use crate::{Database, ReadableDatabase, TableDefinition};
 

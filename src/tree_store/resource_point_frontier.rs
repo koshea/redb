@@ -63,7 +63,7 @@ impl PointRecipeView for NativePointRecipe<'_> {
         self.class()
     }
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl PointRecipeView for crate::transactions::NativeFreedPointRecipe<'_, '_, '_> {
     fn points(&self) -> usize {
         self.points()
@@ -91,7 +91,7 @@ impl PointRecipeView for crate::transactions::NativeFreedPointRecipe<'_, '_, '_>
     }
 }
 
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl PointRecipeView for crate::tree_store::NativeNormalNamespaceRecipe<'_, '_, '_, '_> {
     fn points(&self) -> usize {
         self.points()
@@ -280,7 +280,7 @@ impl<'tree, 'recipe, 'epoch, 'tracker, K: Key, V: Value>
     // recipe view. No caller-supplied facts can be rebound to another recipe.
     // The actual resolver, not an independently paired pool, admits record and
     // retained name storage before the sole existing collect parser runs.
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn collect_fixed_cells(self) -> Result<NativeFixedPointCells, E> {
         let allocation = self.actual.mem.admit_fixed_observation(
             usize::try_from(self.record_bytes).map_err(|_| E::Overflow)?,
@@ -310,7 +310,7 @@ impl<'tree, 'recipe, 'epoch, 'tracker, K: Key, V: Value>
         Ok(result)
     }
 
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn collect_pages_for_test(
         self,
     ) -> Result<(NativePointFrontierFacts<'epoch, 'tracker>, Vec<PageNumber>), E> {
@@ -336,7 +336,9 @@ impl<K: Key, V: Value> Drop for NativePointFrontierPreparation<'_, '_, '_, '_, K
 // native allocation families. The epoch borrows the actual tracker, not a DTO.
 pub(crate) struct NativePointFrontierFacts<'epoch, 'tracker> {
     root: Option<BtreeHeader>,
-    memory: *const crate::tree_store::TransactionalMemory,
+    // Address of the actual TransactionalMemory: compared, never dereferenced, so
+    // that the owner stays Send + Sync like the WriteTransaction holding it
+    memory: usize,
     read_id: crate::transaction_tracker::TransactionId,
     table_name: Vec<u8>,
     epoch: &'epoch NativeResourceEpoch<'tracker>,
@@ -382,7 +384,7 @@ impl<'epoch, 'tracker> NativePointFrontierFacts<'epoch, 'tracker> {
             .checked_pinned_read_parts()
             .map_err(E::Epoch)?
             .ok_or(E::Unpinned)?;
-        let memory = Arc::as_ptr(parts.actual_memory());
+        let memory = Arc::as_ptr(parts.actual_memory()).addr();
         let read_id = parts.transaction_id();
         let mut leaves = 0_usize;
         let mut branches = 0_usize;
@@ -603,7 +605,7 @@ impl<'epoch, 'tracker> NativePointFrontierFacts<'epoch, 'tracker> {
             .map_err(E::Epoch)?
             .ok_or(E::Unpinned)?;
         if self.root != tree.root
-            || self.memory != Arc::as_ptr(parts.actual_memory())
+            || self.memory != Arc::as_ptr(parts.actual_memory()).addr()
             || self.read_id != parts.transaction_id()
             || self.table_name != actual_name.as_bytes()
         {
@@ -633,7 +635,9 @@ pub(crate) struct NativeOwnedPointFrontierPreparation<
 }
 struct DetachedPointFrontier {
     root: Option<BtreeHeader>,
-    memory: *const crate::tree_store::TransactionalMemory,
+    // Address of the actual TransactionalMemory: compared, never dereferenced, so
+    // that the owner stays Send + Sync like the WriteTransaction holding it
+    memory: usize,
     read_id: crate::transaction_tracker::TransactionId,
     table_name: Vec<u8>,
     old_pages: usize,
@@ -724,7 +728,7 @@ impl NativeOwnedPointFrontierFacts<'_, '_> {
             .map_err(E::Epoch)?
             .ok_or(E::Unpinned)?;
         if self.cells.root != tree.root
-            || self.cells.memory != Arc::as_ptr(parts.actual_memory())
+            || self.cells.memory != Arc::as_ptr(parts.actual_memory()).addr()
             || self.cells.read_id != parts.transaction_id()
             || self.cells.table_name != name.as_bytes()
         {
@@ -1037,11 +1041,13 @@ impl<K: Key, V: Value> Btree<K, V> {
 
 // Inseparable member of NativeFixedDataCensus, not a standalone recipe/epoch
 // proof or an authoritative input. Fields cannot be populated from raw counts.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) struct NativeFixedPointCells {
     table_name: Vec<u8>,
     root: Option<BtreeHeader>,
-    memory: *const crate::tree_store::TransactionalMemory,
+    // Address of the actual TransactionalMemory: compared, never dereferenced, so
+    // that the owner stays Send + Sync like the WriteTransaction holding it
+    memory: usize,
     read_id: crate::transaction_tracker::TransactionId,
     old_pages: usize,
     old_physical_bytes: u64,
@@ -1053,7 +1059,7 @@ pub(crate) struct NativeFixedPointCells {
     // unused work is finite and dies when this prepared plan physically dies.
     _records_and_name: crate::tree_store::NativeControlAllocation,
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl NativeFixedPointCells {
     pub(crate) fn maximum_branch_key(&self) -> usize {
         self.maximum_key
@@ -1088,7 +1094,7 @@ impl NativeFixedPointCells {
             .map_err(E::Epoch)?
             .ok_or(E::Unpinned)?;
         if self.root != tree.root
-            || self.memory != Arc::as_ptr(parts.actual_memory())
+            || self.memory != Arc::as_ptr(parts.actual_memory()).addr()
             || self.read_id != parts.transaction_id()
             || self.table_name != name.as_bytes()
         {
@@ -1098,7 +1104,7 @@ impl NativeFixedPointCells {
     }
 }
 
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) fn freed_point_selection_capacity_bytes<T, Owner>(
     data: usize,
     system: usize,
@@ -1115,12 +1121,14 @@ pub(crate) fn freed_point_selection_capacity_bytes<T, Owner>(
 // NativePreparedReclamation retains genuine read/epoch/root stamps.
 // Original-incarnation records and their same-pool control remain owned here;
 // no SYSTEM PageImpl or detached mutation/Source authority survives.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) struct NativeFreedPointFrontierShape {
     // Original-incarnation structure survives into the inseparable mixed plan.
     // Backing dies before its actual same-pool allocation guard (LAST).
     records: Vec<Record>,
-    memory: *const crate::tree_store::TransactionalMemory,
+    // Address of the actual TransactionalMemory: compared, never dereferenced, so
+    // that the owner stays Send + Sync like the WriteTransaction holding it
+    memory: usize,
     read_id: crate::transaction_tracker::TransactionId,
     root: Option<BtreeHeader>,
     old_pages: usize,
@@ -1137,7 +1145,7 @@ pub(crate) struct NativeFreedPointFrontierShape {
     scratch: crate::tree_store::btree_base::NativePointScratchUpper,
     _records: crate::tree_store::NativeControlAllocation,
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl NativeFreedPointFrontierShape {
     pub(crate) fn root(&self) -> Option<BtreeHeader> {
         self.root
@@ -1180,7 +1188,7 @@ impl NativeFreedPointFrontierShape {
     }
 }
 
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) struct NativeFreedPointFrontierPreparation<'tree, 'recipe, 'epoch, 'tracker> {
     actual: &'tree Btree<
         crate::transactions::TransactionIdWithPagination,
@@ -1192,7 +1200,7 @@ pub(crate) struct NativeFreedPointFrontierPreparation<'tree, 'recipe, 'epoch, 't
     record_bytes: u64,
     _capture: crate::tree_store::NativeControlAllocation,
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl NativeFreedPointFrontierPreparation<'_, '_, '_, '_> {
     pub(crate) fn record_capacity_bytes(&self) -> u64 {
         self.record_bytes
@@ -1282,7 +1290,7 @@ impl NativeFreedPointFrontierPreparation<'_, '_, '_, '_> {
         Ok(shape)
     }
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl
     Btree<crate::transactions::TransactionIdWithPagination, crate::transactions::PageList<'static>>
 {
@@ -1342,7 +1350,7 @@ impl
 
 // Specialized INTERNAL built-in namespace entry. The ordinary compiler's
 // byte-value and unique-key predicates above remain unchanged.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl Btree<&'static str, crate::tree_store::InternalTableDefinition> {
     pub(crate) fn require_normal_namespace_epoch(
         &self,
@@ -1426,16 +1434,16 @@ impl Btree<&'static str, crate::tree_store::InternalTableDefinition> {
 
 // Closed typed interval observation only; the ordinary recipe compiler and its
 // supported operation classes are unchanged.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 #[path = "resource_freed_append_gap.rs"]
 mod freed_append_gap;
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) use freed_append_gap::{NativeFreedAppendGapPreparation, NativeFreedAppendGapShape};
 
 // This owner is constructor-private below the actual native frontier parser.
 // No raw record/PN vector or root/guard pair escapes to a caller.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 #[path = "resource_fixed_system_phase.rs"]
 mod fixed_system_phase;
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) use fixed_system_phase::{NativeFreedPhaseForest, NativeFreedPhaseGeometry};

@@ -50,9 +50,9 @@ impl SharedPageBytes {
         allocation.validate_payload_length(len)?;
         let no_global_cache = allocation.forbids_global_cache();
         let bytes = core::iter::repeat_n(0_u8, len).collect();
-        #[cfg(all(test, not(redb_no_std)))]
+        #[cfg(all(test, feature = "std"))]
         let mut allocation = allocation;
-        #[cfg(all(test, not(redb_no_std)))]
+        #[cfg(all(test, feature = "std"))]
         allocation.record_materialized_for_test();
         Ok(Self {
             inner: PageBytesKind::Admitted {

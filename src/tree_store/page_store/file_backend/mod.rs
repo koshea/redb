@@ -28,7 +28,7 @@ mod readonly_no_fallback_tests {
         let file = tempfile::NamedTempFile::new().unwrap();
         let legacy = File::open(file.path()).unwrap();
         legacy.try_lock().unwrap();
-        let backend = FileBackend::new(legacy.try_clone().unwrap()).unwrap();
+        let backend = FileBackend::new(legacy.try_clone().unwrap());
         assert!(matches!(
             backend.try_lock_shared_native_full_range(),
             Err(BackendError::Unsupported)

@@ -1,16 +1,17 @@
-#[cfg(not(redb_no_std))]
+use crate::error::LockResultExt;
+#[cfg(feature = "std")]
 #[path = "owned_checksum_source.rs"]
 mod owned_checksum_source;
 use crate::tree_store::NativeOwnedShared;
 use crate::tree_store::{NativeLocalPageVec, NativeOwnedPageVec};
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) use owned_checksum_source::NativeChecksumPool;
 #[path = "resource_point_frontier.rs"]
 mod resource_point_frontier;
 #[path = "resource_point_recipe.rs"]
 mod resource_point_recipe;
 use crate::db::TransactionGuard;
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) use resource_point_frontier::NativeFixedPointCells;
 #[path = "resource_system_namespace.rs"]
 pub(super) mod resource_system_namespace;
@@ -433,7 +434,7 @@ impl<K: Key + 'static, V: Value + 'static> BtreeMut<K, V> {
     }
 
     fn prepare_local_freed(&mut self) -> Result<()> {
-        let original = self.freed_pages.lock()?;
+        let original = self.freed_pages.lock().or_poisoned()?;
         self.page_allocator
             .prepare_local_freed(&original, &mut self.local_freed)
     }
@@ -441,7 +442,7 @@ impl<K: Key + 'static, V: Value + 'static> BtreeMut<K, V> {
     // Deliberately malformed native fixture: preserve actual pages, native COW,
     // and checksum finalization, but alias two distinct root child slots. This
     // does not construct a valid database or provide resource/write authority.
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn alias_first_root_child_for_point_frontier_test(
         &mut self,
     ) -> Result<Option<Vec<u8>>> {
@@ -927,7 +928,7 @@ impl<K: Key + 'static, V: Value + 'static> BtreeMut<K, V> {
         // cannot also borrow the field. One allocation is amortized over the whole scan.
         let mut freed = NativeLocalPageVec::default();
         {
-            let original = self.freed_pages.lock()?;
+            let original = self.freed_pages.lock().or_poisoned()?;
             self.page_allocator
                 .prepare_local_freed(&original, &mut freed)?;
         }
@@ -1199,7 +1200,7 @@ impl<K: Key, V: Value> Btree<K, V> {
         BtreeCursor::new(self.root, self.mem.clone(), self.hint)
     }
 
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn context_current_for_test(&self) -> usize {
         self.mem.context_current_for_test()
     }
@@ -1731,18 +1732,18 @@ mod tests {
     }
 }
 
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) use resource_point_frontier::{
     NativeFreedPointFrontierShape, freed_point_selection_capacity_bytes,
 };
 
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) use resource_point_frontier::NativeFreedAppendGapShape;
 
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) use resource_point_frontier::{NativeFreedPhaseForest, NativeFreedPhaseGeometry};
 
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 impl BtreeMut<u128, &[u8]> {
     pub(crate) fn fixed_phase_user_leaf_shapes_for_fixture(
         &self,

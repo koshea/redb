@@ -4,7 +4,7 @@ pub use crate::tree_store::file_backend::FileBackend;
 
 // This closed owner records native lock/resource custody only. First-party
 // artifact/path identity and operational authority remain outside this type.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 mod full_range_custody {
     use super::FileBackend;
     use crate::{ReadOnlyReopenError, StorageBackend};
@@ -19,7 +19,7 @@ mod full_range_custody {
         /// Preserves ordinary FileBackend construction/lock behavior. The
         /// resource build profile is checked only by the separate quote.
         pub fn acquire(file: File) -> Result<Option<Self>, ReadOnlyReopenError> {
-            let backend = FileBackend::new(file).map_err(ReadOnlyReopenError::Native)?;
+            let backend = FileBackend::new(file);
             let owner = Self { backend };
             let acquired = owner
                 .backend
@@ -45,5 +45,5 @@ mod full_range_custody {
         }
     }
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub use full_range_custody::FullRangeFileCustody;

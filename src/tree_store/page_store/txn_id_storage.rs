@@ -1,6 +1,6 @@
 //! Physical custody of finite cleanup result IDs, including moved iterators.
 //! The complete fixed recipe prepares both passes before any native mutation.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 use super::page_resources::{NativeControlAllocation, NativePageResources};
 use crate::transaction_tracker::TransactionId;
 use alloc::vec::Vec;
@@ -9,20 +9,20 @@ use core::ops::{Deref, DerefMut};
 #[derive(Default)]
 pub(crate) struct NativeOwnedTxnIds {
     values: Vec<TransactionId>,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     allocation: Option<NativeControlAllocation>,
 }
 impl From<Vec<TransactionId>> for NativeOwnedTxnIds {
     fn from(values: Vec<TransactionId>) -> Self {
         Self {
             values,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             allocation: None,
         }
     }
 }
 impl NativeOwnedTxnIds {
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn prepare_source(
         count: usize,
         resources: &NativePageResources,
@@ -39,7 +39,7 @@ impl NativeOwnedTxnIds {
             allocation: Some(allocation),
         })
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn require_for(
         &self,
         count: usize,
@@ -57,7 +57,7 @@ impl NativeOwnedTxnIds {
         Ok(())
     }
     pub(crate) fn push(&mut self, id: TransactionId) {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if self.allocation.is_some() {
             // At most one distinct touched ID per removed entry. This internal
             // invariant uses the earlier total-removal policy capacity proof.
@@ -82,7 +82,7 @@ impl DerefMut for NativeOwnedTxnIds {
 }
 pub(crate) struct NativeOwnedTxnIdsIter {
     values: alloc::vec::IntoIter<TransactionId>,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     _allocation: Option<NativeControlAllocation>,
 }
 impl Iterator for NativeOwnedTxnIdsIter {
@@ -101,7 +101,7 @@ impl IntoIterator for NativeOwnedTxnIds {
     fn into_iter(self) -> Self::IntoIter {
         NativeOwnedTxnIdsIter {
             values: self.values.into_iter(),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             _allocation: self.allocation,
         }
     }

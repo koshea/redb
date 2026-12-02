@@ -24,18 +24,18 @@ impl<'read, 'epoch, 'tracker> NativePreparedProfiledSystemResources<'read, 'epoc
 }
 // Typed failure owns any original native error before its control allowance.
 // Only borrowed inspection is provided for first-party redaction/destruction.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) struct NativeSystemDetachmentFailure {
     error: crate::tree_store::NativeKeyPathError,
     _control: Option<crate::tree_store::NativeControlAllocation>,
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl NativeSystemDetachmentFailure {
     pub(crate) fn error(&self) -> &crate::tree_store::NativeKeyPathError {
         &self.error
     }
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) struct NativeDetachedProfiledSystemResources<'work> {
     admission: crate::tree_store::NativeFixedObservationAdmission,
     system: super::allocator_purge::NativeDetachedSystemResources<'work>,
@@ -43,7 +43,7 @@ pub(crate) struct NativeDetachedProfiledSystemResources<'work> {
     // LAST: all moved values and private inline controls die before refund.
     _control: crate::tree_store::NativeControlAllocation,
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl NativeDetachedProfiledSystemResources<'_> {
     pub(crate) fn phase_forests(
         &self,
@@ -110,7 +110,7 @@ impl NativeDetachedProfiledSystemResources<'_> {
         )>())
     }
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl<'read, 'epoch, 'work> NativePreparedProfiledSystemResources<'read, 'epoch, 'work> {
     pub(crate) fn into_detached(
         mut self,
@@ -155,7 +155,7 @@ impl Drop for NativePreparedProfiledSystemResources<'_, '_, '_> {
     fn drop(&mut self) {}
 }
 impl<'read, 'epoch, 'tracker> NativeSystemRead<'read, 'epoch, 'tracker> {
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn prepare_profiled_system_with_freed_frontiers(
         self,
         budget: &mut ReclamationBudget,
@@ -191,10 +191,10 @@ impl<'read, 'epoch, 'tracker> NativeSystemRead<'read, 'epoch, 'tracker> {
         Ok(prepared)
     }
 }
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 #[path = "native_profiled_system_tests.rs"]
 mod tests;
 
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 #[path = "native_system_detachment_tests.rs"]
 mod detachment_tests;

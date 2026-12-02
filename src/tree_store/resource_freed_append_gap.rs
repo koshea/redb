@@ -62,7 +62,9 @@ struct GapCapture<'tree, 'recipe, 'epoch, 'tracker> {
 pub(crate) struct NativeFreedAppendGapShape {
     records: Vec<Record>,
     root: Option<BtreeHeader>,
-    memory: *const crate::tree_store::TransactionalMemory,
+    // Address of the actual TransactionalMemory: compared, never dereferenced, so
+    // that the owner stays Send + Sync like the WriteTransaction holding it
+    memory: usize,
     read_id: crate::transaction_tracker::TransactionId,
     lower: [u8; 2 * size_of::<u64>()],
     upper: [u8; 2 * size_of::<u64>()],
@@ -86,7 +88,7 @@ impl NativeFreedAppendGapShape {
         &self,
     ) -> (
         Option<BtreeHeader>,
-        *const crate::tree_store::TransactionalMemory,
+        usize,
         crate::transaction_tracker::TransactionId,
     ) {
         (self.root, self.memory, self.read_id)
@@ -141,7 +143,7 @@ impl NativeFreedAppendGapShape {
             .checked_pinned_read_parts()
             .map_err(E::Epoch)?
             .ok_or(E::Unpinned)?;
-        if self.memory != Arc::as_ptr(parts.actual_memory())
+        if self.memory != Arc::as_ptr(parts.actual_memory()).addr()
             || self.root != actual.root
             || self.read_id != parts.transaction_id()
         {
@@ -259,7 +261,7 @@ impl NativeFreedAppendGapPreparation<'_, '_, '_, '_> {
         let shape = NativeFreedAppendGapShape {
             records,
             root: self.actual.root,
-            memory: Arc::as_ptr(parts.actual_memory()),
+            memory: Arc::as_ptr(parts.actual_memory()).addr(),
             read_id: parts.transaction_id(),
             lower: *self.recipe.lower_bytes(),
             upper: *self.recipe.upper_bytes(),

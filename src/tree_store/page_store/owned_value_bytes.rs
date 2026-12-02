@@ -1,25 +1,25 @@
 //! Actual copied return-value/key buffers, not native page aliases.
 //! Admission precedes Vec construction, and the byte buffer physically drops
 //! before its control charge. No value/Arc/raw numerical owner escapes here.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 use super::page_resources::{NativeControlAllocation, NativePageResources};
 use alloc::vec::Vec;
 use core::ops::Deref;
 
 pub(crate) struct NativeOwnedValueBytes {
     bytes: Vec<u8>,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     _allocation: Option<NativeControlAllocation>,
 }
 impl NativeOwnedValueBytes {
     pub(crate) fn ordinary(bytes: Vec<u8>) -> Self {
         Self {
             bytes,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             _allocation: None,
         }
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn copy_source(
         bytes: &[u8],
         resources: &NativePageResources,

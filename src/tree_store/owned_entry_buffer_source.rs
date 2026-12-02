@@ -1,6 +1,7 @@
 //! One preadmitted sparse-entry slot; numerical custody grants no tree authority.
 use super::{LeafAccessor, OwnedEntryBuffer};
 use crate::Result;
+use crate::error::LockResultExt;
 use crate::sync::Mutex;
 use crate::tree_store::page_store::{
     NativeControlAllocation, NativeFixedObservationAdmission, NativeNumericalEpoch,
@@ -73,7 +74,7 @@ impl NativeEntryBufferPool {
         )?;
         let result = Self { owner };
         {
-            let mut slot = result.owner.lock()?;
+            let mut slot = result.owner.lock().or_poisoned()?;
             let mut buffers = EntryBuffers {
                 pairs: VecDeque::new(),
                 data: Vec::new(),
@@ -99,7 +100,7 @@ impl NativeEntryBufferPool {
         Ok(result)
     }
     pub(crate) fn require_for(&self, resources: &NativePageResources) -> Result<()> {
-        let slot = self.owner.lock()?;
+        let slot = self.owner.lock().or_poisoned()?;
         slot.admission.require_for(resources)?;
         if !resources.is_source_write() || !slot.allocation.belongs_to(resources) {
             return Err(refused());
@@ -110,7 +111,7 @@ impl NativeEntryBufferPool {
     // escapes the owning tree module. The same serial/pool checks apply.
     pub(crate) fn require_available(&self, resources: &NativePageResources) -> Result<()> {
         self.require_for(resources)?;
-        let slot = self.owner.lock()?;
+        let slot = self.owner.lock().or_poisoned()?;
         slot.admission.require_for(resources)?;
         if slot.buffers.is_none() {
             return Err(refused());
@@ -123,7 +124,7 @@ impl NativeEntryBufferPool {
     ) -> Result<OwnedEntryBuffer> {
         self.require_for(resources)?;
         let buffers = {
-            let mut slot = self.owner.lock()?;
+            let mut slot = self.owner.lock().or_poisoned()?;
             slot.admission.require_for(resources)?;
             slot.buffers.take().ok_or_else(refused)?
         };
@@ -153,7 +154,11 @@ impl SourceEntryCheckout {
         accessor: &LeafAccessor<'_>,
         removed_indexes: &[usize],
     ) -> Result<()> {
-        self.owner.lock()?.admission.require_current()?;
+        self.owner
+            .lock()
+            .or_poisoned()?
+            .admission
+            .require_current()?;
         // All failures precede copying, reserve growth, or removing temporary
         // storage. Full original payload counts even for removed values because
         // the ordinary loop reserves that complete source-leaf payload first.

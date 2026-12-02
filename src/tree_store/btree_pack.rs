@@ -14,7 +14,9 @@ use crate::tree_store::btree_base::{
     MAX_BTREE_DEPTH, PageType, RawBranchBuilder, pack_leaf_ranges,
 };
 use crate::tree_store::page_store::{Page, PageImpl};
-use crate::tree_store::{PageAllocator, PageHint, PageNumber, PageTracker, RawLeafBuilder};
+use crate::tree_store::{
+    NativeOwnedPageVec, PageAllocator, PageHint, PageNumber, PageTracker, RawLeafBuilder,
+};
 use crate::{Result, StorageError};
 use alloc::string::ToString;
 use alloc::vec;
@@ -44,7 +46,7 @@ struct NewLeaf {
 // root, whose checksums are deferred, if the tree changed
 pub(super) fn pack_tree(
     page_allocator: &PageAllocator,
-    freed_pages: &Mutex<Vec<PageNumber>>,
+    freed_pages: &Mutex<NativeOwnedPageVec>,
     root: BtreeHeader,
     key_width: Option<usize>,
     value_width: Option<usize>,
@@ -53,7 +55,7 @@ pub(super) fn pack_tree(
     let mut packer = Packer::new(page_allocator, key_width, value_width, budget);
     let new_root = packer.pack(root.root, 0);
     // Pages that were freed before an error still need to be recorded
-    freed_pages.lock().unwrap().append(&mut packer.freed);
+    freed_pages.lock().unwrap().append_owner(&mut packer.freed);
     Ok(new_root?.map(|(page, checksum)| BtreeHeader::new(page, checksum, root.length)))
 }
 
@@ -61,7 +63,7 @@ struct Packer<'a> {
     page_allocator: &'a PageAllocator,
     allocated: PageTracker,
     // Committed pages that were replaced, to be freed once nothing can read them
-    freed: Vec<PageNumber>,
+    freed: NativeOwnedPageVec,
     key_width: Option<usize>,
     value_width: Option<usize>,
     budget: &'a mut usize,
@@ -78,7 +80,7 @@ impl<'a> Packer<'a> {
             page_allocator,
             // No savepoint can exist during compaction, so allocations need no tracking
             allocated: PageTracker::ignore(),
-            freed: vec![],
+            freed: NativeOwnedPageVec::default(),
             key_width,
             value_width,
             budget,
@@ -373,11 +375,11 @@ impl<'a> Packer<'a> {
                 &self.allocated,
                 capacity,
                 self.key_width,
-            );
+            )?;
             for i in group.clone() {
-                builder.push_all(&accessors[i]);
+                builder.push_all(&accessors[i])?;
                 if i + 1 < group.end {
-                    builder.push_key(children[i].key.as_deref().unwrap());
+                    builder.push_key(children[i].key.as_deref().unwrap())?;
                 }
             }
             new_children.push(Child {
@@ -418,12 +420,12 @@ impl<'a> Packer<'a> {
             &self.allocated,
             children.len(),
             self.key_width,
-        );
+        )?;
         for child in children {
-            builder.push_child(child.page, child.checksum);
+            builder.push_child(child.page, child.checksum)?;
         }
         for child in &children[..children.len() - 1] {
-            builder.push_key(child.key.as_deref().unwrap());
+            builder.push_key(child.key.as_deref().unwrap())?;
         }
         Ok(builder.build()?.get_page_number())
     }
@@ -539,6 +541,7 @@ mod test {
     use super::{TreeShape, check_tree, pack_tree};
     use crate::StorageError;
     use crate::sync::Mutex;
+    use crate::tree_store::NativeOwnedPageVec;
     use crate::tree_store::btree_base::{
         BRANCH, BranchAccessor, BranchBuilder, BranchMutator, BtreeHeader, DEFERRED, LeafBuilder,
         RawBranchBuilder,
@@ -590,12 +593,13 @@ mod test {
     fn branch(page_allocator: &PageAllocator, children: &[(PageNumber, u64)]) -> PageNumber {
         let tracker = PageTracker::ignore();
         let mut builder =
-            BranchBuilder::new(page_allocator, &tracker, children.len(), u64::fixed_width());
+            BranchBuilder::new(page_allocator, &tracker, children.len(), u64::fixed_width())
+                .unwrap();
         for (page, _) in children {
-            builder.push_child(*page, DEFERRED);
+            builder.push_child(*page, DEFERRED).unwrap();
         }
         for (_, key) in &children[..children.len() - 1] {
-            builder.push_key(key.to_le_bytes().to_vec());
+            builder.push_key(key.to_le_bytes().to_vec()).unwrap();
         }
         builder.build().unwrap().get_page_number()
     }
@@ -623,7 +627,7 @@ mod test {
         let mut budget = usize::MAX;
         pack_tree(
             page_allocator,
-            &Mutex::new(vec![]),
+            &Mutex::new(NativeOwnedPageVec::default()),
             BtreeHeader::new(root, DEFERRED, 6),
             u64::fixed_width(),
             u64::fixed_width(),
@@ -745,7 +749,7 @@ mod test {
         let mut budget = usize::MAX;
         let result = pack_tree(
             &page_allocator,
-            &Mutex::new(vec![]),
+            &Mutex::new(NativeOwnedPageVec::default()),
             BtreeHeader::new(root, DEFERRED, 2),
             u64::fixed_width(),
             u64::fixed_width(),

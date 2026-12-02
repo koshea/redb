@@ -29,7 +29,7 @@ fn fixture() -> (tempfile::NamedTempFile, Database, ReadTransaction) {
     // no fake maxima, private source setter or synthetic stored payload.
     {
         let rows = read.open_table(ROWS).unwrap();
-        for row in rows.range_owned::<&[u8]>(..).unwrap() {
+        for row in rows.range_owned(..).unwrap() {
             row.unwrap();
         }
         read.open_table(META)

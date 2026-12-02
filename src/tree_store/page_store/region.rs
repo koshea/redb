@@ -826,7 +826,7 @@ mod tracker_materialization_tests {
                 .unwrap();
         assert_eq!(
             source.to_vec(),
-            RegionTracker::from_bytes(&encoded).to_vec()
+            RegionTracker::from_bytes(&encoded).unwrap().to_vec()
         );
         assert_eq!(source.find_free(2), Some(0));
         assert_eq!(source.find_free(3), Some(4096));
@@ -877,14 +877,17 @@ mod tracker_materialization_tests {
             );
             assert_eq!(resources.current(), 0);
             assert_eq!(facts.finish().unwrap().retained().buffer_count(), 0);
-            assert!(catch_unwind(|| RegionTracker::from_bytes(&bytes)).is_err());
+            assert!(RegionTracker::from_bytes(&bytes).is_none());
         }
         let mut trailing = encoded.clone();
         trailing.extend_from_slice(&[1, 4, 9]);
         let layout = RegionTrackerEncodedLayout::inspect(&trailing).unwrap();
         assert_eq!(layout.consumed_end(), Some(encoded.len()));
         assert_eq!(layout.source_capacity_bound().unwrap(), bound);
-        assert_eq!(RegionTracker::from_bytes(&trailing).to_vec(), encoded);
+        assert_eq!(
+            RegionTracker::from_bytes(&trailing).unwrap().to_vec(),
+            encoded
+        );
         let resources = NativePageResources::from_retained_pool_data(
             usize::try_from(bound.simultaneous_peak_bytes).unwrap() - 1,
             (),

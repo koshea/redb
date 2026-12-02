@@ -24,14 +24,14 @@ pub(super) struct ReclamationLimits {
 pub(crate) struct ReclamationBudget {
     remaining: ReclamationLimits,
     prepared: Option<NativeReclamationFence>,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) allocated: Option<super::native_system_resource_paths::NativeAllocatedPrefix>,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     completed_storage: Option<[Option<crate::tree_store::NativeOwnedTxnIds>; 2]>,
 }
 
 impl ReclamationBudget {
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(super) fn inspect_entry_for_quote_test(pages: &PageList<'_>) -> Result<(usize, usize)> {
         let mut budget = Self::for_emitted_entries(1);
         assert!(budget.begin_probe());
@@ -64,9 +64,9 @@ impl ReclamationBudget {
                 max_entry_encoded_bytes: entry,
             },
             prepared: None,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             allocated: None,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             completed_storage: None,
         }
     }
@@ -99,13 +99,13 @@ impl ReclamationBudget {
         Self {
             remaining: limits,
             prepared: Some(prepared),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             allocated: self.allocated.take(),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             completed_storage: self.completed_storage.take(),
         }
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn require_allocated_prefix_buffers(
         &self,
         resolver: &crate::tree_store::PageResolver,
@@ -122,7 +122,7 @@ impl ReclamationBudget {
         }
         Ok(())
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn require_completed_storage(
         &self,
         resources: &crate::tree_store::NativePageResources,
@@ -142,7 +142,7 @@ impl ReclamationBudget {
         }
         Ok(())
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn adopt_completed_storage(
         &mut self,
         from: &mut Option<[crate::tree_store::NativeOwnedTxnIds; 2]>,
@@ -164,7 +164,7 @@ impl ReclamationBudget {
         self.completed_storage = Some([Some(first), Some(second)]);
         Ok(())
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn install_completed_storage(
         &mut self,
         storage: [crate::tree_store::NativeOwnedTxnIds; 2],
@@ -183,7 +183,7 @@ impl ReclamationBudget {
         Ok(())
     }
     fn take_completed_storage(&mut self) -> Result<crate::tree_store::NativeOwnedTxnIds> {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if let Some(storage) = &mut self.completed_storage {
             for slot in storage {
                 if let Some(buffer) = slot.take() {
@@ -203,7 +203,7 @@ impl ReclamationBudget {
             .map_or(current, |fence| current.min(fence.horizon));
         // Preserve H itself. The cap changes only after the exact historical
         // prefix has been removed in the main transaction, never while planning.
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         let current = self
             .allocated
             .as_ref()
@@ -296,7 +296,7 @@ impl ReclamationBudget {
         Ok((count, bytes))
     }
 
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(super) fn detachment_state_for_test(
         &self,
     ) -> (Option<TransactionId>, (usize, usize, usize, usize), usize) {
@@ -309,7 +309,7 @@ impl ReclamationBudget {
         )
     }
 
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(super) fn fixed_phase_for_test(
         &self,
         current: TransactionId,

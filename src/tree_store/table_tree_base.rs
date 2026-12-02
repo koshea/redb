@@ -289,7 +289,7 @@ impl InternalTableDefinition {
     pub(crate) fn pack_tree(
         &mut self,
         page_allocator: &PageAllocator,
-        freed_pages: &Mutex<Vec<PageNumber>>,
+        freed_pages: &Mutex<NativeOwnedPageVec>,
         budget: &mut usize,
     ) -> Result<Option<BtreeHeader>> {
         let Some(original_root) = self.private_get_root() else {
@@ -503,7 +503,7 @@ impl InternalTableDefinition {
             value_type,
         })
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn prepaid_decode_work_bytes(
         data: &[u8],
         name: &str,
@@ -710,6 +710,6 @@ impl Value for InternalTableDefinition {
     }
 }
 
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 #[path = "native_definition_resource_tests.rs"]
 mod native_resource_tests;

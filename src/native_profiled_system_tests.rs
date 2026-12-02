@@ -116,7 +116,7 @@ fn native_profiled_system_preparation_shares_retirement_budget_and_refuses_after
         actual
             .open_table(support::ROWS)
             .unwrap()
-            .get(0)
+            .get_owned(0)
             .unwrap()
             .unwrap()
             .value()[0],
@@ -225,7 +225,7 @@ fn native_profiled_system_cold_current_copies_have_own_metadata_without_global_g
         actual
             .open_table(support::ROWS)
             .unwrap()
-            .get(0)
+            .get_owned(0)
             .unwrap()
             .unwrap()
             .value()[0],
@@ -236,7 +236,7 @@ fn native_profiled_system_cold_current_copies_have_own_metadata_without_global_g
             .unwrap()
             .open_table(support::ROWS)
             .unwrap()
-            .get(0)
+            .get_owned(0)
             .unwrap()
             .unwrap()
             .value()[0],

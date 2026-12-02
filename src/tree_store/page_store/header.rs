@@ -1376,7 +1376,7 @@ mod test {
         );
     }
 
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     #[test]
     // req: STO-020, REC-001, REC-003, REC-005, PRJ-004
     fn maintenance_open_rejects_checksummed_invalid_utf8_system_key() {

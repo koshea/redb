@@ -153,7 +153,7 @@ pub(crate) trait Page {
 #[derive(Clone)]
 pub(super) enum PageReadTracking {
     Primary(Arc<Mutex<PageNumberHashMap<u64>>>),
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     Copied(super::copied_page_metadata::SharedCopiedPageMetadata),
 }
 
@@ -189,7 +189,7 @@ impl Drop for PageImpl {
                     open_pages.remove(&self.page_number);
                 }
             }
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             PageReadTracking::Copied(copied) => copied.release_reference(self.page_number),
         }
     }
@@ -217,7 +217,7 @@ impl Clone for PageImpl {
                         .get_mut(&self.page_number)
                         .unwrap() += 1;
                 }
-                #[cfg(not(redb_no_std))]
+                #[cfg(feature = "std")]
                 PageReadTracking::Copied(copied) => copied.clone_reference(self.page_number),
             }
         }

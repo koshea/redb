@@ -623,7 +623,7 @@ impl<K: Key, V: Value> Btree<K, V> {
     }
 }
 
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 mod tests {
     use super::*;
     use crate::db::TransactionGuard;

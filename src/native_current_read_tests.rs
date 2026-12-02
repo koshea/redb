@@ -25,7 +25,7 @@ fn fixture() -> (tempfile::NamedTempFile, Database) {
 fn observe(database: &Database) {
     let read = database.begin_read().unwrap();
     let rows = read.open_table(ROWS).unwrap();
-    for row in rows.range_owned::<&[u8]>(..).unwrap() {
+    for row in rows.range_owned(..).unwrap() {
         row.unwrap();
     }
 }

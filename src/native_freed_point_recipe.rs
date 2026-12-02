@@ -516,10 +516,10 @@ impl NativeFreedPathObserver<'_, '_, '_, '_, '_> {
     }
 }
 
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 #[path = "native_freed_point_recipe_tests.rs"]
 mod tests;
 
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 #[path = "native_freed_append_gap_tests.rs"]
 mod append_gap_tests;

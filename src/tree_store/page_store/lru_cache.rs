@@ -18,10 +18,10 @@ pub struct LRUCache<T> {
     // observed before any later erase. Shrinking never exceeds that allocation.
     // Retain the historical maximum rather than infer buckets from today's
     // lower-bound capacity. No map or mutable map reference escapes this type.
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     hash_allocation_capacity_upper: usize,
     // Containers precede their allowance in physical destruction order.
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     source_storage: Option<super::page_resources::NativeControlAllocation>,
 }
 
@@ -31,25 +31,25 @@ impl<T> LRUCache<T> {
             cache: FastHashMapU64::default(),
             lru_queue: VecDeque::default(),
             next_seq: 0,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             hash_allocation_capacity_upper: 0,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             source_storage: None,
         }
     }
 
     pub(super) fn has_source_storage(&self) -> bool {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         {
             self.source_storage.is_some()
         }
-        #[cfg(redb_no_std)]
+        #[cfg(not(feature = "std"))]
         {
             false
         }
     }
 
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn source_storage_matches(
         &self,
         resources: &super::page_resources::NativePageResources,
@@ -59,7 +59,7 @@ impl<T> LRUCache<T> {
             .is_none_or(|guard| guard.belongs_to(resources))
     }
 
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn queue_len(&self) -> usize {
         self.lru_queue.len()
     }
@@ -68,7 +68,7 @@ impl<T> LRUCache<T> {
     // reserve on an empty map has no tombstones; the pinned owning calculator
     // bounds precisely that fresh request. Queue growth has one external insert
     // of slack; all second-chance/requeue operations are pop-one/push-one.
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn prepare_storage(
         entries: usize,
         queued: usize,
@@ -95,7 +95,7 @@ impl<T> LRUCache<T> {
         Ok(result)
     }
 
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn prepared_storage_bytes(entries: usize, queued: usize) -> crate::Result<u64> {
         use super::{container_bounds as bounds, page_resources::refused};
         let hash = bounds::hash_fresh_reserve_storage::<(u64, (T, AtomicBool, u32))>(entries)
@@ -107,7 +107,7 @@ impl<T> LRUCache<T> {
         hash.checked_add(queue).ok_or_else(refused)
     }
 
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn replace_prepared_storage(&mut self, mut replacement: Self) {
         // The closed Source executor owns operations sequentially. Ordinary
         // pressure readers can remove/requeue existing entries but cannot add
@@ -137,7 +137,7 @@ impl<T> LRUCache<T> {
         let seq = self.next_seq;
         self.next_seq = self.next_seq.wrapping_add(1);
         self.cache.insert(key, (value, AtomicBool::new(false), seq));
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         {
             self.hash_allocation_capacity_upper = self
                 .hash_allocation_capacity_upper
@@ -228,13 +228,13 @@ impl<T> LRUCache<T> {
     pub(super) fn resource_capacity_bytes(
         &self,
     ) -> Result<u64, super::container_bounds::ContainerBoundError> {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         let hash = super::container_bounds::hash_storage_from_historical_fresh_capacity::<(
             u64,
             (T, AtomicBool, u32),
         )>(self.hash_allocation_capacity_upper)?
         .allocator_bytes;
-        #[cfg(redb_no_std)]
+        #[cfg(not(feature = "std"))]
         let hash =
             super::container_bounds::btree_storage::<u64, (T, AtomicBool, u32)>(self.cache.len())?;
         let queue =
@@ -247,7 +247,7 @@ impl<T> LRUCache<T> {
     // Actual-owner capacity observation only. Production resource admission
     // must additionally bind this owner, budget future growth and preserve
     // numerical custody through complete physical destruction.
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     fn resource_capacity_for_test(&self) -> (usize, usize) {
         (
             self.hash_allocation_capacity_upper,
@@ -259,7 +259,7 @@ impl<T> LRUCache<T> {
 // Source-owned write metadata must not remove/reinsert a borrowed None key:
 // hashbrown may grow after tombstone erasure even at unchanged map length.
 // A Some value remains represented by its None slot during writeback as well.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl<T> LRUCache<Option<T>> {
     pub(super) fn take_writeback_candidate(&mut self) -> Option<(u64, T)> {
         for _ in 0..self.cache.len() {
@@ -313,7 +313,7 @@ impl<T> LRUCache<Option<T>> {
 mod test {
     use super::LRUCache;
 
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     fn snapshot(
         cache: &LRUCache<Option<u64>>,
     ) -> (Vec<(u64, Option<u64>, bool, u32)>, Vec<(u64, u32)>, u32) {
@@ -332,7 +332,7 @@ mod test {
     }
 
     // req: STO-020, PRJ-004
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     #[test]
     fn source_retained_none_requeue_matches_original_stale_and_wrapping_order() {
         fn fixture() -> LRUCache<Option<u64>> {
@@ -377,7 +377,7 @@ mod test {
     }
 
     // req: STO-020, PRJ-004
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     #[test]
     fn source_retained_writeback_failure_matches_original_reinsert_without_growth() {
         let mut old = LRUCache::new();
@@ -495,7 +495,7 @@ mod test {
     }
 
     // req: STO-020, PRJ-004
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     #[test]
     fn resource_capacity_survives_real_hash_tombstones_and_empty_queue() {
         use core::hash::{BuildHasher, Hasher};

@@ -1,14 +1,15 @@
 //! Closed key backing. Ordinary Cow/Vec requests keep their existing behavior.
 use super::PageAllocator;
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 use super::fixed_scratch::ScratchVec;
 use crate::Result;
+use crate::error::LockResultExt;
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
 
 pub(super) enum BranchKeys<'a> {
     Ordinary(Vec<Cow<'a, [u8]>>),
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     Source(source::KeyArena),
 }
 impl<'a> BranchKeys<'a> {
@@ -18,22 +19,22 @@ impl<'a> BranchKeys<'a> {
     pub(super) fn len(&self) -> usize {
         match self {
             Self::Ordinary(v) => v.len(),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             Self::Source(v) => v.len(),
         }
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(super) fn capacity(&self) -> usize {
         match self {
             Self::Ordinary(v) => v.capacity(),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             Self::Source(v) => v.capacity(),
         }
     }
     pub(super) fn get(&self, index: usize) -> Option<&[u8]> {
         match self {
             Self::Ordinary(v) => v.get(index).map(|v| v.as_ref()),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             Self::Source(v) => v.get(index),
         }
     }
@@ -46,22 +47,22 @@ impl<'a> BranchKeys<'a> {
                 v.push(key);
                 Ok(())
             }
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             Self::Source(v) => v.push(key.as_ref()),
         }
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(super) fn is_prepared(&self) -> bool {
         match self {
             Self::Ordinary(_) => false,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             Self::Source(_) => true,
         }
     }
     pub(super) fn push_split(&mut self, key: BranchSplitKey<'a>) -> Result<()> {
         match key {
             BranchSplitKey::Ordinary(key) => self.push(key),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             BranchSplitKey::Source(key) => match self {
                 Self::Source(arena) => arena.push(key.as_slice()),
                 Self::Ordinary(_) => Err(super::source_owner_refused()),
@@ -75,7 +76,7 @@ impl<'a> BranchKeys<'a> {
     ) -> Result<BranchSplitKey<'a>> {
         match self {
             Self::Ordinary(v) => Ok(BranchSplitKey::Ordinary(v[index].clone())),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             Self::Source(v) => Ok(BranchSplitKey::Source(_allocator.prepare_split_separator(
                 v.get(index).ok_or_else(super::source_owner_refused)?,
             )?)),
@@ -86,11 +87,11 @@ impl<'a> BranchKeys<'a> {
             Self::Ordinary(v) => {
                 PartialBranchKeys::Ordinary(v.into_iter().map(Cow::into_owned).collect())
             }
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             Self::Source(v) => PartialBranchKeys::Source(v),
         }
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(super) fn heap_capacity_bytes(&self) -> usize {
         match self {
             Self::Ordinary(v) => v.capacity() * core::mem::size_of::<Cow<'_, [u8]>>(),
@@ -101,29 +102,29 @@ impl<'a> BranchKeys<'a> {
 
 pub(super) enum PartialBranchKeys {
     Ordinary(Vec<Vec<u8>>),
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     Source(source::KeyArena),
 }
 impl PartialBranchKeys {
     fn len(&self) -> usize {
         match self {
             Self::Ordinary(v) => v.len(),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             Self::Source(v) => v.len(),
         }
     }
     pub(super) fn iter(&self) -> impl Iterator<Item = &[u8]> {
         (0..self.len()).map(move |i| match self {
             Self::Ordinary(v) => v[i].as_slice(),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             Self::Source(v) => v.get(i).expect("existing partial key"),
         })
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(super) fn is_prepared(&self) -> bool {
         matches!(self, Self::Source(_))
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(super) fn heap_capacity_bytes(&self) -> usize {
         match self {
             Self::Ordinary(v) => {
@@ -133,7 +134,7 @@ impl PartialBranchKeys {
             Self::Source(v) => v.heap_capacity_bytes(),
         }
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(super) fn trace_conversion(&self) -> (usize, usize) {
         match self {
             Self::Ordinary(v) => (v.capacity(), v.iter().map(Vec::capacity).sum()),
@@ -149,21 +150,21 @@ impl core::fmt::Debug for PartialBranchKeys {
 
 pub(super) enum BranchSplitKey<'a> {
     Ordinary(Cow<'a, [u8]>),
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     Source(ScratchVec<u8>),
 }
 impl BranchSplitKey<'_> {
     pub(super) fn len(&self) -> usize {
         match self {
             Self::Ordinary(v) => v.len(),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             Self::Source(v) => v.len(),
         }
     }
     pub(super) fn into_owned_separator(self) -> OwnedSeparator {
         match self {
             Self::Ordinary(v) => OwnedSeparator::Ordinary(v.to_vec()),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             Self::Source(v) => OwnedSeparator::Source(v),
         }
     }
@@ -171,12 +172,12 @@ impl BranchSplitKey<'_> {
 
 pub(super) enum OwnedSeparator {
     Ordinary(Vec<u8>),
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     Source(ScratchVec<u8>),
 }
 impl OwnedSeparator {
     pub(super) fn from_cow(value: Cow<'_, [u8]>, _allocator: &PageAllocator) -> Result<Self> {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if _allocator.is_checked_source() {
             return Ok(Self::Source(
                 _allocator.prepare_split_separator(value.as_ref())?,
@@ -185,7 +186,7 @@ impl OwnedSeparator {
         Ok(Self::Ordinary(value.into_owned()))
     }
     pub(super) fn copy(value: &[u8], _allocator: &PageAllocator) -> Result<Self> {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if _allocator.is_checked_source() {
             return Ok(Self::Source(_allocator.prepare_split_separator(value)?));
         }
@@ -194,11 +195,11 @@ impl OwnedSeparator {
     pub(super) fn as_slice(&self) -> &[u8] {
         match self {
             Self::Ordinary(v) => v.as_slice(),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             Self::Source(v) => v.as_slice(),
         }
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(super) fn is_prepared(&self) -> bool {
         match self {
             Self::Ordinary(_) => false,
@@ -207,7 +208,7 @@ impl OwnedSeparator {
     }
 }
 
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 mod source {
     use super::super::fixed_scratch::PreparedVec;
     use super::*;
@@ -300,7 +301,7 @@ mod source {
                 numerical.resources(),
             )?;
             {
-                let mut slot = owner.lock()?;
+                let mut slot = owner.lock().or_poisoned()?;
                 let mut storage = Buffers {
                     ranges: Vec::new(),
                     bytes: Vec::new(),
@@ -351,7 +352,7 @@ mod source {
         }
         pub(crate) fn require_available(&self, resources: &NativePageResources) -> Result<()> {
             for owner in &self.slots {
-                let slot = owner.lock()?;
+                let slot = owner.lock().or_poisoned()?;
                 slot.admission.require_for(resources)?;
                 if !resources.is_source_write()
                     || !slot._allocation.belongs_to(resources)
@@ -382,7 +383,7 @@ mod source {
             }
             for owner in &self.slots {
                 let storage = {
-                    let mut slot = owner.lock()?;
+                    let mut slot = owner.lock().or_poisoned()?;
                     slot.admission.require_for(resources)?;
                     if !resources.is_source_write() || !slot._allocation.belongs_to(resources) {
                         return Err(super::super::source_owner_refused());
@@ -450,7 +451,7 @@ mod source {
                 .map(|range| &self.buffers().bytes[range.clone()])
         }
         pub(super) fn push(&mut self, key: &[u8]) -> Result<()> {
-            let slot = self.owner.lock()?;
+            let slot = self.owner.lock().or_poisoned()?;
             slot.admission.require_current()?;
             let storage = self.storage.as_mut().expect("live key arena");
             let end = storage
@@ -499,10 +500,10 @@ mod source {
         }
     }
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) use source::NativeBranchKeyPool;
 
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 mod tests {
     use super::*;
     use crate::tree_store::{NativeNumericalEpoch, NativeReadContext, PageResolver};

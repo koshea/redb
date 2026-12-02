@@ -4760,24 +4760,28 @@ mod unreturned_allocation_tests {
         failed: Arc<AtomicUsize>,
     }
     impl StorageBackend for FailingWriteBackend {
-        fn len(&self) -> Result<u64, std::io::Error> {
+        fn len(&self) -> core::result::Result<u64, crate::BackendError> {
             self.inner.len()
         }
-        fn read(&self, offset: u64, out: &mut [u8]) -> Result<(), std::io::Error> {
+        fn read(
+            &self,
+            offset: u64,
+            out: &mut [u8],
+        ) -> core::result::Result<(), crate::BackendError> {
             self.inner.read(offset, out)
         }
-        fn set_len(&self, len: u64) -> Result<(), std::io::Error> {
+        fn set_len(&self, len: u64) -> core::result::Result<(), crate::BackendError> {
             self.inner.set_len(len)
         }
-        fn sync_data(&self) -> Result<(), std::io::Error> {
+        fn sync_data(&self) -> core::result::Result<(), crate::BackendError> {
             self.inner.sync_data()
         }
-        fn write(&self, offset: u64, data: &[u8]) -> Result<(), std::io::Error> {
+        fn write(&self, offset: u64, data: &[u8]) -> core::result::Result<(), crate::BackendError> {
             if self.fail.load(Ordering::Acquire) {
                 self.failed.fetch_add(1, Ordering::AcqRel);
-                return Err(std::io::Error::other(
-                    "injected native allocation writeback failure",
-                ));
+                return Err(
+                    std::io::Error::other("injected native allocation writeback failure").into(),
+                );
             }
             self.inner.write(offset, data)
         }
@@ -6230,7 +6234,11 @@ mod lock_failure_test {
                 let (mut backend, released) = backend(Answer::Acquired, Answer::Refused);
                 backend.generation_querying = answer;
                 let held = backend.held.clone();
-                let storage = PagedCachedFile::new(Box::new(backend), 4096, 0);
+                let storage = super::NativePageStorage::ordinary(Arc::new(PagedCachedFile::new(
+                    Box::new(backend),
+                    4096,
+                    0,
+                )));
                 let result = TransactionalMemory::lock_for_open(&storage, read_only, mode);
                 if answer == Answer::Acquired {
                     assert!(mismatched(result), "{mode:?} read_only={read_only}");
@@ -6254,7 +6262,11 @@ mod lock_failure_test {
             let (mut backend, _) = backend(Answer::Acquired, Answer::Refused);
             backend.generation_querying = Answer::Acquired;
             backend.partial_answers = Mutex::new([Answer::Acquired, Answer::Refused].into());
-            let storage = PagedCachedFile::new(Box::new(backend), 4096, 0);
+            let storage = super::NativePageStorage::ordinary(Arc::new(PagedCachedFile::new(
+                Box::new(backend),
+                4096,
+                0,
+            )));
             assert!(
                 mismatched(TransactionalMemory::lock_for_open(
                     &storage, read_only, mode
@@ -6266,7 +6278,11 @@ mod lock_failure_test {
 
         let (mut backend, _) = backend(Answer::Acquired, Answer::Refused);
         backend.generation_querying = Answer::Failed;
-        let storage = PagedCachedFile::new(Box::new(backend), 4096, 0);
+        let storage = super::NativePageStorage::ordinary(Arc::new(PagedCachedFile::new(
+            Box::new(backend),
+            4096,
+            0,
+        )));
         TransactionalMemory::lock_for_open(&storage, false, ConcurrencyMode::ExclusiveWriter)
             .unwrap();
         storage.close().unwrap();
@@ -6474,7 +6490,11 @@ mod lock_failure_test {
         for mode in [ConcurrencyMode::SingleWriter, ConcurrencyMode::MultiWriter] {
             let (backend, _) = backend(Answer::Acquired, Answer::Acquired);
             let held = backend.held.clone();
-            let storage = PagedCachedFile::new(Box::new(backend), 4096, 0);
+            let storage = super::NativePageStorage::ordinary(Arc::new(PagedCachedFile::new(
+                Box::new(backend),
+                4096,
+                0,
+            )));
             assert!(matches!(
                 TransactionalMemory::lock_for_open(&storage, false, mode),
                 Err(DatabaseError::DatabaseAlreadyOpen)
@@ -6494,7 +6514,11 @@ mod lock_failure_test {
     fn a_read_only_open_refused_by_a_shared_mode_writer_takes_only_its_generation_byte() {
         let (backend, _) = backend(Answer::Acquired, Answer::Acquired);
         let held = backend.held.clone();
-        let storage = PagedCachedFile::new(Box::new(backend), 4096, 0);
+        let storage = super::NativePageStorage::ordinary(Arc::new(PagedCachedFile::new(
+            Box::new(backend),
+            4096,
+            0,
+        )));
         assert!(matches!(
             TransactionalMemory::lock_for_open(&storage, true, ConcurrencyMode::ExclusiveWriter),
             Err(DatabaseError::DatabaseAlreadyOpen)

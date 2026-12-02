@@ -184,7 +184,7 @@ impl ReadOnlyReopenFileCustody {
         parts.allocation_stage()?;
         parts.backend = Some(FileBackend::new(
             parts.legacy.as_ref().unwrap().0.try_clone()?,
-        )?);
+        ));
         let binding = ReadOnlyFileBinding::observe(&parts.legacy.as_ref().unwrap().0)?;
         parts.core = Some(ReadOnlyFileCore {
             backend: parts.backend.take().unwrap(),
@@ -263,7 +263,9 @@ impl ReadOnlyReopenFileCustody {
             ));
         }
         self.actual_file_binding()?;
-        self.shared.observe_io(self.shared.backend.read(0, out))?;
+        self.shared
+            .observe_io(self.shared.backend.read(0, out))
+            .map_err(io::Error::from)?;
         self.actual_file_binding()?;
         Ok(())
     }
@@ -383,7 +385,7 @@ impl ReadOnlyFileCore {
             closed()
         })
     }
-    fn observe_io<T>(&self, result: io::Result<T>) -> io::Result<T> {
+    fn observe_io<T, E>(&self, result: Result<T, E>) -> Result<T, E> {
         if result.is_err() {
             self.invalid.store(true, Ordering::Release);
         }
@@ -436,25 +438,25 @@ impl ReadOnlyReopenBackend {
     }
 }
 impl StorageBackend for ReadOnlyReopenBackend {
-    fn len(&self) -> io::Result<u64> {
+    fn len(&self) -> Result<u64, BackendError> {
         let _access = self.access()?;
         self.shared.observe_io(self.shared.backend.len())
     }
-    fn read(&self, offset: u64, out: &mut [u8]) -> io::Result<()> {
+    fn read(&self, offset: u64, out: &mut [u8]) -> Result<(), BackendError> {
         let _access = self.access()?;
         self.shared
             .observe_io(self.shared.backend.read(offset, out))
     }
-    fn set_len(&self, _: u64) -> io::Result<()> {
-        Err(readonly())
+    fn set_len(&self, _: u64) -> Result<(), BackendError> {
+        Err(readonly().into())
     }
-    fn sync_data(&self) -> io::Result<()> {
-        Err(readonly())
+    fn sync_data(&self) -> Result<(), BackendError> {
+        Err(readonly().into())
     }
-    fn write(&self, _: u64, _: &[u8]) -> io::Result<()> {
-        Err(readonly())
+    fn write(&self, _: u64, _: &[u8]) -> Result<(), BackendError> {
+        Err(readonly().into())
     }
-    fn close(&self) -> io::Result<()> {
+    fn close(&self) -> Result<(), BackendError> {
         let mut leases = match self.shared.leases.lock() {
             Ok(leases) => leases,
             Err(poisoned) => {

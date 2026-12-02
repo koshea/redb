@@ -816,6 +816,7 @@ pub trait ReadableDatabase: Sealed {
 /// # }
 /// ```
 pub struct ReadOnlyDatabase {
+    #[cfg(feature = "std")]
     reopen_custody: Option<read_only_reopen_custody::ReadOnlyReopenFileCustody>,
     page_resources: Option<crate::tree_store::NativePageResources>,
     mem: Arc<TransactionalMemory>,
@@ -918,6 +919,7 @@ impl ReadOnlyDatabase {
         let next_transaction_id = mem.get_last_committed_transaction_id()?.next();
         let db = Self {
             mem,
+            #[cfg(feature = "std")]
             reopen_custody: None,
             page_resources,
             transaction_tracker: Arc::new(TransactionTracker::new(next_transaction_id)),

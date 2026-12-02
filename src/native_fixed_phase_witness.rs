@@ -1,6 +1,7 @@
 //! Bounded actual copied namespace incarnations, cfgtest ONLY.
 //! No callback/retainer engine backedge or caller-adopted root exists.
 use super::*;
+use crate::error::LockResultExt;
 use crate::tree_store::NativeFixedPhasePage as PageImpl;
 
 pub(crate) struct NativeFixedPhaseWitness {
@@ -88,7 +89,7 @@ impl WriteTransaction {
                 .page_allocator()
                 .resolver()
                 .get_page(header.root, PageHint::Clean)?;
-            witness.lock()?.retain_actual(
+            witness.lock().or_poisoned()?.retain_actual(
                 phase,
                 self.mem.get_last_committed_transaction_id()?,
                 header,

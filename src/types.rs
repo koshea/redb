@@ -132,7 +132,7 @@ impl TypeName {
             core::str::from_utf8(name).ok()?,
         ))
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn decoded_native_name_len(bytes: &[u8]) -> Option<usize> {
         Self::borrowed_encoded_parts(bytes).map(|(_, name)| name.len())
     }

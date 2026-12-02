@@ -1,6 +1,7 @@
 use super::{AllocatorCapacityFacts, AllocatorParseRecorder, AllocatorResourceError};
 use crate::tree_store::page_store::buddy_allocator::BuddyAllocator;
 use crate::tree_store::page_store::layout::{DatabaseLayout, RegionLayout};
+use crate::tree_store::page_store::page_manager::MAX_MAX_PAGE_ORDER;
 use crate::tree_store::page_store::region::{Allocators, RegionTracker};
 use alloc::vec;
 
@@ -8,11 +9,12 @@ use alloc::vec;
 #[test]
 fn allocator_reopen_preserves_pre_resize_capacity_and_parser_scratch() {
     let bytes = BuddyAllocator::new(4096, 4096).to_vec();
-    let tracker_bytes = RegionTracker::new(1000, 13).to_vec();
+    let tracker_bytes = RegionTracker::new(1000, MAX_MAX_PAGE_ORDER + 1).to_vec();
     let mut recorder = AllocatorParseRecorder::new();
-    let first = BuddyAllocator::from_bytes_recording(&bytes, Some(&mut recorder));
-    let second = BuddyAllocator::from_bytes_recording(&bytes, Some(&mut recorder));
-    let region_tracker = RegionTracker::from_bytes_recording(&tracker_bytes, Some(&mut recorder));
+    let first = BuddyAllocator::from_bytes_recording(&bytes, Some(&mut recorder)).unwrap();
+    let second = BuddyAllocator::from_bytes_recording(&bytes, Some(&mut recorder)).unwrap();
+    let region_tracker =
+        RegionTracker::from_bytes_recording(&tracker_bytes, Some(&mut recorder)).unwrap();
     let region_allocators = vec![first, second];
     recorder.replace_vec::<BuddyAllocator>(0, region_allocators.capacity());
     let mut graph = Allocators::from_parts(region_tracker, region_allocators);

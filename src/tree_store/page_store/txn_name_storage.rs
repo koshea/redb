@@ -2,23 +2,23 @@
 //! Ordinary storage retains the existing BTreeMap/String path. Source names
 //! and every map slot are allocated before the checked writer constructor;
 //! clear/remove/drain never retire their backing or acquire new allowance.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 use super::NativeOwnedShared;
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 use super::page_resources::{NativeControlAllocation, NativePageResources};
 use alloc::collections::{BTreeMap, btree_map};
 use alloc::string::{String, ToString};
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 use alloc::vec::Vec;
 use core::ops::Deref;
 
 pub(crate) struct NativeTableName(NameKind);
 enum NameKind {
     Ordinary(String),
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     Source(NativeOwnedShared<SourceName>),
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 struct SourceName {
     // The String buffer retires before its charge. The outer closed shared
     // wrapper independently retires its Arc shell before its own charge.
@@ -32,7 +32,7 @@ impl NativeTableName {
     pub(crate) fn as_str(&self) -> &str {
         self
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     fn prepare_source(name: &str, resources: &NativePageResources) -> crate::Result<Self> {
         use super::{container_bounds, page_resources::refused};
         let bound = container_bounds::vector_storage::<u8>(name.len()).map_err(|_| refused())?;
@@ -55,7 +55,7 @@ impl Deref for NativeTableName {
     fn deref(&self) -> &str {
         match &self.0 {
             NameKind::Ordinary(name) => name,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             NameKind::Source(name) => &name.text,
         }
     }
@@ -64,7 +64,7 @@ impl Clone for NativeTableName {
     fn clone(&self) -> Self {
         Self(match &self.0 {
             NameKind::Ordinary(name) => NameKind::Ordinary(name.clone()),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             NameKind::Source(name) => NameKind::Source(name.clone()),
         })
     }
@@ -73,10 +73,10 @@ impl Clone for NativeTableName {
 pub(crate) struct NativeTxnNameMap<V>(NameMapKind<V>);
 enum NameMapKind<V> {
     Ordinary(BTreeMap<String, V>),
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     Source(SourceNameSlots<V>),
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 struct SourceNameSlots<V> {
     slots: Vec<(NativeTableName, Option<V>)>,
     _allocation: NativeControlAllocation,
@@ -87,7 +87,7 @@ impl<V> Default for NativeTxnNameMap<V> {
     }
 }
 impl<V> NativeTxnNameMap<V> {
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn prepare_source(
         names: &[&str],
         resources: &NativePageResources,
@@ -114,14 +114,14 @@ impl<V> NativeTxnNameMap<V> {
             _allocation: allocation,
         })))
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn belongs_to(&self, resources: &NativePageResources) -> bool {
         match &self.0 {
             NameMapKind::Ordinary(_) => false,
             NameMapKind::Source(source) => source._allocation.belongs_to(resources),
         }
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn matches_prepared_names(&self, names: &[&str]) -> bool {
         match &self.0 {
             NameMapKind::Ordinary(_) => false,
@@ -137,7 +137,7 @@ impl<V> NativeTxnNameMap<V> {
             }
         }
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn matches_fixed_recipe_names(
         &self,
         recipe: &super::NativeOwnedFixedRecipe,
@@ -157,7 +157,7 @@ impl<V> NativeTxnNameMap<V> {
         }
     }
     pub(crate) fn require_name(&self, name: &str) -> crate::Result<()> {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if let NameMapKind::Source(source) = &self.0 {
             if source
                 .slots
@@ -176,14 +176,14 @@ impl<V> NativeTxnNameMap<V> {
     ) -> crate::Result<Option<NativeTableName>> {
         match &self.0 {
             NameMapKind::Ordinary(_) => Ok(None),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             NameMapKind::Source(_) => self.name_for_handle(name).map(Some),
         }
     }
     pub(crate) fn name_for_handle(&self, name: &str) -> crate::Result<NativeTableName> {
         match &self.0 {
             NameMapKind::Ordinary(_) => Ok(NativeTableName::ordinary(name)),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             NameMapKind::Source(source) => {
                 let index = source
                     .slots
@@ -196,7 +196,7 @@ impl<V> NativeTxnNameMap<V> {
     pub(crate) fn get(&self, name: &str) -> Option<&V> {
         match &self.0 {
             NameMapKind::Ordinary(values) => values.get(name),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             NameMapKind::Source(source) => source
                 .slots
                 .binary_search_by(|(key, _)| key.as_str().cmp(name))
@@ -207,7 +207,7 @@ impl<V> NativeTxnNameMap<V> {
     pub(crate) fn insert(&mut self, name: &str, value: V) -> Option<V> {
         match &mut self.0 {
             NameMapKind::Ordinary(values) => values.insert(name.to_string(), value),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             NameMapKind::Source(source) => {
                 // require_name is checked BEFORE opening/creating a table.
                 // A fixed executor cannot rename tables or expose raw aliases.
@@ -222,7 +222,7 @@ impl<V> NativeTxnNameMap<V> {
     pub(crate) fn remove(&mut self, name: &str) -> Option<V> {
         match &mut self.0 {
             NameMapKind::Ordinary(values) => values.remove(name),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             NameMapKind::Source(source) => source
                 .slots
                 .binary_search_by(|(key, _)| key.as_str().cmp(name))
@@ -233,14 +233,14 @@ impl<V> NativeTxnNameMap<V> {
     pub(crate) fn is_empty(&self) -> bool {
         match &self.0 {
             NameMapKind::Ordinary(values) => values.is_empty(),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             NameMapKind::Source(source) => source.slots.iter().all(|(_, value)| value.is_none()),
         }
     }
     pub(crate) fn clear(&mut self) {
         match &mut self.0 {
             NameMapKind::Ordinary(values) => values.clear(),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             NameMapKind::Source(source) => {
                 for (_, value) in &mut source.slots {
                     *value = None;
@@ -253,18 +253,18 @@ impl<V> NativeTxnNameMap<V> {
             NameMapKind::Ordinary(values) => {
                 NativeTxnNameDrain::Ordinary(core::mem::take(values).into_iter())
             }
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             NameMapKind::Source(source) => NativeTxnNameDrain::Source(source.slots.iter_mut()),
         }
     }
 }
 pub(crate) enum NativeTxnNameDrain<'a, V> {
     Ordinary(btree_map::IntoIter<String, V>),
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     Source(core::slice::IterMut<'a, (NativeTableName, Option<V>)>),
     // NoStd's ordinary iterator still uses the same generic lifetime.
-    #[cfg(redb_no_std)]
-    Lifetime(core::marker::PhantomData<&'a mut V>),
+    #[cfg(not(feature = "std"))]
+    Lifetime(crate::tree_store::page_store::ScopedBorrow<'a>),
 }
 impl<V> Iterator for NativeTxnNameDrain<'_, V> {
     type Item = (NativeTableName, V);
@@ -273,7 +273,7 @@ impl<V> Iterator for NativeTxnNameDrain<'_, V> {
             Self::Ordinary(values) => values
                 .next()
                 .map(|(name, value)| (NativeTableName(NameKind::Ordinary(name)), value)),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             Self::Source(values) => {
                 for (name, value) in values.by_ref() {
                     if let Some(value) = value.take() {
@@ -282,7 +282,7 @@ impl<V> Iterator for NativeTxnNameDrain<'_, V> {
                 }
                 None
             }
-            #[cfg(redb_no_std)]
+            #[cfg(not(feature = "std"))]
             Self::Lifetime(_) => None,
         }
     }
@@ -291,7 +291,7 @@ impl<V> Drop for NativeTxnNameDrain<'_, V> {
     fn drop(&mut self) {
         // Match mem::take(BTreeMap) semantics on early flush error: ALL still
         // staged values are discarded, without retiring prepared Source names.
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if let Self::Source(values) = self {
             for (_, value) in values.by_ref() {
                 *value = None;

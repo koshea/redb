@@ -231,7 +231,7 @@ pub struct AccessGuard<'a, V: Value + 'static> {
 }
 
 impl<'a, V: Value + 'static> AccessGuard<'a, V> {
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn encoded_value_bytes(&self) -> &[u8] {
         &self.page.memory()[self.offset..(self.offset + self.len)]
     }
@@ -726,7 +726,7 @@ pub(super) struct LeafBuilder<'a, 'b> {
     total_value_bytes: usize,
     page_allocator: &'b PageAllocator,
     allocated_pages: &'b PageTracker,
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     _point_trace: Option<crate::tree_store::page_store::NativePointTraceScope>,
 }
 
@@ -735,24 +735,24 @@ pub(super) struct LeafBuilder<'a, 'b> {
 // that are entirely greater at the back and prepends smaller ones at the
 // front; `data` grows append-only since the pair ranges are absolute offsets
 // into it.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 #[path = "owned_entry_buffer_source.rs"]
 mod owned_entry_buffer_source;
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) use owned_entry_buffer_source::NativeEntryBufferPool;
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 use owned_entry_buffer_source::SourceEntryCheckout;
 
 #[derive(Default)]
 pub(super) struct OwnedEntryBuffer {
     pairs: VecDeque<(Range<usize>, Range<usize>)>,
     data: Vec<u8>,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     source: Option<SourceEntryCheckout>,
 }
 
 impl OwnedEntryBuffer {
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     fn from_source(source: SourceEntryCheckout) -> Self {
         Self {
             pairs: VecDeque::new(),
@@ -761,21 +761,21 @@ impl OwnedEntryBuffer {
         }
     }
     fn pairs(&self) -> &VecDeque<(Range<usize>, Range<usize>)> {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if let Some(source) = &self.source {
             return &source.buffers().pairs;
         }
         &self.pairs
     }
     fn data(&self) -> &Vec<u8> {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if let Some(source) = &self.source {
             return &source.buffers().data;
         }
         &self.data
     }
     fn data_mut(&mut self) -> &mut Vec<u8> {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if let Some(source) = &mut self.source {
             return &mut source.buffers_mut().data;
         }
@@ -801,13 +801,13 @@ impl OwnedEntryBuffer {
         removed_indexes: &[usize],
         back: bool,
     ) -> Result<()> {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if let Some(source) = &self.source {
             source.require_extend(accessor, removed_indexes)?;
         }
         debug_assert!(removed_indexes.windows(2).all(|pair| pair[0] < pair[1]));
         let num_pairs = accessor.num_pairs();
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         let mut retained = if let Some(source) = &mut self.source {
             // The full capacity check above precedes ANY data copy or storage
             // removal. This moves the admitted temporary without allocating.
@@ -817,7 +817,7 @@ impl OwnedEntryBuffer {
             self.data.reserve(accessor.length_of_pairs(0, num_pairs));
             Vec::with_capacity(num_pairs - removed_indexes.len())
         };
-        #[cfg(redb_no_std)]
+        #[cfg(not(feature = "std"))]
         let mut retained = {
             self.pairs.reserve(num_pairs - removed_indexes.len());
             self.data.reserve(accessor.length_of_pairs(0, num_pairs));
@@ -833,7 +833,7 @@ impl OwnedEntryBuffer {
             retained.push(self.store(entry.key(), entry.value()));
         }
         debug_assert_eq!(next_removed, removed_indexes.len());
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if let Some(source) = &mut self.source {
             let buffers = source.buffers_mut();
             // reserve/extend and push_front cannot grow after require_extend.
@@ -863,7 +863,7 @@ impl OwnedEntryBuffer {
     // Source InsertRun is excluded; only the closed sparse extension above is
     // supported. Refuse before store() can write or allocate.
     fn require_ordinary_insert_run(&self) -> Result<()> {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if self.source.is_some() {
             return Err(crate::tree_store::source_owner_refused());
         }
@@ -964,7 +964,7 @@ impl<'a, 'b> LeafBuilder<'a, 'b> {
         fixed_value_size: Option<usize>,
     ) -> Self {
         let pairs = Vec::with_capacity(capacity);
-        #[cfg(all(test, not(redb_no_std)))]
+        #[cfg(all(test, feature = "std"))]
         let trace = page_allocator.point_trace().map(|t| {
             t.scope(
                 0,
@@ -981,7 +981,7 @@ impl<'a, 'b> LeafBuilder<'a, 'b> {
             total_value_bytes: 0,
             page_allocator,
             allocated_pages,
-            #[cfg(all(test, not(redb_no_std)))]
+            #[cfg(all(test, feature = "std"))]
             _point_trace: trace,
         }
     }
@@ -990,7 +990,7 @@ impl<'a, 'b> LeafBuilder<'a, 'b> {
         self.total_key_bytes += key.len();
         self.total_value_bytes += value.len();
         self.pairs.push((key, value));
-        #[cfg(all(test, not(redb_no_std)))]
+        #[cfg(all(test, feature = "std"))]
         if let Some(trace) = &mut self._point_trace {
             trace.observe_capacity(
                 self.pairs.capacity() * core::mem::size_of::<(&[u8], &[u8])>(),
@@ -2132,7 +2132,7 @@ pub(super) struct BranchBuilder<'a, 'b> {
     fixed_key_size: Option<usize>,
     page_allocator: &'b PageAllocator,
     allocated_pages: &'b PageTracker,
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     _point_trace: Option<crate::tree_store::page_store::NativePointTraceScope>,
 }
 
@@ -2143,19 +2143,19 @@ impl<'a, 'b> BranchBuilder<'a, 'b> {
         child_capacity: usize,
         fixed_key_size: Option<usize>,
     ) -> Result<Self> {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if page_allocator.is_checked_source() && child_capacity == 0 {
             return Err(super::source_owner_refused());
         }
         let children = page_allocator.prepare_branch_children(child_capacity)?;
-        #[cfg(all(test, not(redb_no_std)))]
+        #[cfg(all(test, feature = "std"))]
         page_allocator.observe_branch_children_for_test(children.is_prepared(), false);
         let keys = page_allocator.prepare_branch_keys(child_capacity - 1)?;
-        #[cfg(all(test, not(redb_no_std)))]
+        #[cfg(all(test, feature = "std"))]
         if keys.capacity() > 0 {
             page_allocator.observe_branch_keys_for_test(keys.is_prepared(), false);
         }
-        #[cfg(all(test, not(redb_no_std)))]
+        #[cfg(all(test, feature = "std"))]
         let trace = page_allocator.point_trace().map(|t| {
             t.scope(
                 1,
@@ -2172,7 +2172,7 @@ impl<'a, 'b> BranchBuilder<'a, 'b> {
             fixed_key_size,
             page_allocator,
             allocated_pages,
-            #[cfg(all(test, not(redb_no_std)))]
+            #[cfg(all(test, feature = "std"))]
             _point_trace: trace,
         })
     }
@@ -2183,7 +2183,7 @@ impl<'a, 'b> BranchBuilder<'a, 'b> {
 
     pub(super) fn push_child(&mut self, child: PageNumber, checksum: Checksum) -> Result<()> {
         self.children.try_push((child, checksum))?;
-        #[cfg(all(test, not(redb_no_std)))]
+        #[cfg(all(test, feature = "std"))]
         self.observe_point_capacity();
         Ok(())
     }
@@ -2193,7 +2193,7 @@ impl<'a, 'b> BranchBuilder<'a, 'b> {
         let bytes = key.len();
         self.keys.push(key)?;
         self.total_key_bytes += bytes;
-        #[cfg(all(test, not(redb_no_std)))]
+        #[cfg(all(test, feature = "std"))]
         self.observe_point_capacity();
         Ok(())
     }
@@ -2201,12 +2201,12 @@ impl<'a, 'b> BranchBuilder<'a, 'b> {
         let bytes = key.len();
         self.keys.push_split(key)?;
         self.total_key_bytes += bytes;
-        #[cfg(all(test, not(redb_no_std)))]
+        #[cfg(all(test, feature = "std"))]
         self.observe_point_capacity();
         Ok(())
     }
 
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     fn observe_point_capacity(&mut self) {
         if let Some(trace) = &mut self._point_trace {
             trace.observe_capacity(
@@ -2247,16 +2247,16 @@ impl<'a, 'b> BranchBuilder<'a, 'b> {
         super::fixed_scratch::ScratchVec<(PageNumber, Checksum)>,
         PartialBranchKeys,
     ) {
-        #[cfg(all(test, not(redb_no_std)))]
+        #[cfg(all(test, feature = "std"))]
         self.page_allocator
             .observe_branch_children_for_test(self.children.is_prepared(), true);
         let owned_keys = self.keys.into_parts();
-        #[cfg(all(test, not(redb_no_std)))]
+        #[cfg(all(test, feature = "std"))]
         if owned_keys.iter().any(|key| !key.is_empty()) {
             self.page_allocator
                 .observe_branch_keys_for_test(owned_keys.is_prepared(), true);
         }
-        #[cfg(all(test, not(redb_no_std)))]
+        #[cfg(all(test, feature = "std"))]
         if let Some(trace) = self.page_allocator.point_trace() {
             let (keys, bytes) = owned_keys.trace_conversion();
             trace.conversion(keys, bytes);

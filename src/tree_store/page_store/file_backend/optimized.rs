@@ -1139,7 +1139,7 @@ mod range_lock_tests {
         let owner = crate::backends::FullRangeFileCustody::acquire(file)
             .unwrap()
             .unwrap();
-        let observer = FileBackend::new(reopen(fixture.path())).unwrap();
+        let observer = FileBackend::new(reopen(fixture.path()));
         assert!(!observer.try_lock_range(FULL_RANGE.0, FULL_RANGE.1).unwrap());
         drop(owner);
         assert!(observer.try_lock_range(FULL_RANGE.0, FULL_RANGE.1).unwrap());
@@ -1161,7 +1161,7 @@ mod range_lock_tests {
                 .unwrap()
                 .is_none()
         );
-        let observer = FileBackend::new(reopen(fixture.path())).unwrap();
+        let observer = FileBackend::new(reopen(fixture.path()));
         assert!(!observer.try_lock_range(FULL_RANGE.0, FULL_RANGE.1).unwrap());
         drop(owner);
         assert!(observer.try_lock_range(FULL_RANGE.0, FULL_RANGE.1).unwrap());
@@ -1178,7 +1178,7 @@ mod range_lock_tests {
         // This PRIMARY exclusive-write range is deliberately distinct from the
         // accepted O_RDONLY MAINTENANCE shared-native-range constructor.
         assert!(crate::backends::FullRangeFileCustody::acquire(file).is_err());
-        let observer = FileBackend::new(reopen(fixture.path())).unwrap();
+        let observer = FileBackend::new(reopen(fixture.path()));
         assert!(observer.try_lock_range(FULL_RANGE.0, FULL_RANGE.1).unwrap());
         close(&observer);
         assert!(inherited.metadata().is_ok());

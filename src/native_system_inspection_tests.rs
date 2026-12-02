@@ -1,6 +1,5 @@
 //! Actual native SYSTEM inspection exclusion and failure/drop ownership.
 // req: STO-020, PRJ-004, REC-001
-#[cfg(feature = "experimental-api-5")]
 use crate::ReadableTable;
 use crate::db::TransactionGuard;
 use crate::transaction_tracker::NativeResourcePlanningRefusal;

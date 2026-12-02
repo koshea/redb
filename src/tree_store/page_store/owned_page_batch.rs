@@ -4,10 +4,11 @@
 //! demand bound. Source capacities come from the closed recipe planner; they
 //! must never be inferred from the number of pages live at one instant.
 use super::fast_hash::PageNumberHashSet;
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 use super::page_resources::{NativeControlAllocation, NativePageResources};
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 use crate::Result;
+use crate::error::LockResultExt;
 use crate::tree_store::PageNumber;
 use alloc::vec::Vec;
 use core::ops::{Deref, DerefMut, RangeBounds};
@@ -17,9 +18,9 @@ use core::ops::{Deref, DerefMut, RangeBounds};
 #[derive(Default)]
 pub(crate) struct NativeOwnedPageBatch {
     pages: PageNumberHashSet,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     prepared_vector: Option<NativeOwnedPageVec>,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     _allocation: Option<NativeControlAllocation>,
 }
 
@@ -31,7 +32,7 @@ impl NativeOwnedPageBatch {
         }
     }
 
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn prepare_source(
         resources: &NativePageResources,
         total_requests: usize,
@@ -58,13 +59,13 @@ impl NativeOwnedPageBatch {
         })
     }
 
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn is_source(&self) -> bool {
         self._allocation.is_some()
     }
 
     pub(crate) fn into_prepared_vec(self) -> NativeOwnedPageVec {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         {
             let Self {
                 pages,
@@ -82,7 +83,7 @@ impl NativeOwnedPageBatch {
             debug_assert!(allocation.is_none());
             return NativeOwnedPageVec::ordinary(pages.into_iter().collect());
         }
-        #[cfg(redb_no_std)]
+        #[cfg(not(feature = "std"))]
         NativeOwnedPageVec::ordinary(self.pages.into_iter().collect())
     }
 }
@@ -95,7 +96,7 @@ impl Deref for NativeOwnedPageBatch {
 }
 impl NativeOwnedPageBatch {
     pub(crate) fn insert(&mut self, page: PageNumber) -> bool {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if self.is_source() {
             // Never enter HashSet's allocating insertion path for a charged
             // buffer. The owning tracker separately prechecks TOTAL requests
@@ -111,9 +112,9 @@ impl NativeOwnedPageBatch {
 
 pub(crate) struct NativeOwnedPageBatchIter {
     pages: <PageNumberHashSet as IntoIterator>::IntoIter,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     _prepared_vector: Option<NativeOwnedPageVec>,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     _allocation: Option<NativeControlAllocation>,
 }
 impl Iterator for NativeOwnedPageBatchIter {
@@ -132,9 +133,9 @@ impl IntoIterator for NativeOwnedPageBatch {
     fn into_iter(self) -> Self::IntoIter {
         NativeOwnedPageBatchIter {
             pages: self.pages.into_iter(),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             _prepared_vector: self.prepared_vector,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             _allocation: self._allocation,
         }
     }
@@ -147,7 +148,7 @@ impl<'a> IntoIterator for &'a NativeOwnedPageBatch {
     }
 }
 
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum NativePageVectorFamily {
     Allocated,
@@ -159,49 +160,49 @@ enum NativePageVectorFamily {
 pub(crate) struct NativeOwnedPageVec {
     pages: Vec<PageNumber>,
     // Original finite request, never a sampled historical Vec capacity.
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     requested_capacity: usize,
     // Only the shared destination owns the pool; stored local slots never do.
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     local_pool: Option<super::NativeOwnedShared<crate::sync::Mutex<NativeLocalFreedPool>>>,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     family: Option<NativePageVectorFamily>,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     _allocation: Option<NativeControlAllocation>,
 }
 impl NativeOwnedPageVec {
     pub(crate) fn ordinary(pages: Vec<PageNumber>) -> Self {
         Self {
             pages,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             requested_capacity: 0,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             local_pool: None,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             family: None,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             _allocation: None,
         }
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     fn prepare_source(resources: &NativePageResources, count: usize) -> Result<Self> {
         Self::prepare_family(resources, count, NativePageVectorFamily::Allocated)
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn prepare_data_freed(
         resources: &NativePageResources,
         count: usize,
     ) -> Result<Self> {
         Self::prepare_family(resources, count, NativePageVectorFamily::DataFreed)
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn prepare_system_freed(
         resources: &NativePageResources,
         count: usize,
     ) -> Result<Self> {
         Self::prepare_family(resources, count, NativePageVectorFamily::SystemFreed)
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn require_prepared_data_freed(
         &self,
         resources: &NativePageResources,
@@ -209,7 +210,7 @@ impl NativeOwnedPageVec {
     ) -> Result<()> {
         self.require_prepared_family(resources, count, NativePageVectorFamily::DataFreed)
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn require_prepared_system_freed(
         &self,
         resources: &NativePageResources,
@@ -217,7 +218,7 @@ impl NativeOwnedPageVec {
     ) -> Result<()> {
         self.require_prepared_family(resources, count, NativePageVectorFamily::SystemFreed)
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     fn require_prepared_family(
         &self,
         resources: &NativePageResources,
@@ -239,7 +240,7 @@ impl NativeOwnedPageVec {
     // The checked fixed executor has one namespace tree, one table tree, and
     // one cursor/extractor local owner per family. It exposes no parallel/raw
     // table handles. Slots are recycled, not allocated per operation/turn.
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn prepare_fixed_local_storage(
         &mut self,
         resources: &NativePageResources,
@@ -286,13 +287,18 @@ impl NativeOwnedPageVec {
         )?);
         Ok(())
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn require_fixed_local_storage(
         &self,
         resources: &NativePageResources,
     ) -> Result<()> {
         use super::page_resources::refused;
-        let pool = self.local_pool.as_ref().ok_or_else(refused)?.lock()?;
+        let pool = self
+            .local_pool
+            .as_ref()
+            .ok_or_else(refused)?
+            .lock()
+            .or_poisoned()?;
         if pool.poisoned
             || pool.quarantined.iter().any(Option::is_some)
             || pool.family != self.family.ok_or_else(refused)?
@@ -318,10 +324,15 @@ impl NativeOwnedPageVec {
         Ok(())
     }
 
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn require_fixed_local_integrity(&self) -> Result<()> {
         use super::page_resources::refused;
-        let pool = self.local_pool.as_ref().ok_or_else(refused)?.lock()?;
+        let pool = self
+            .local_pool
+            .as_ref()
+            .ok_or_else(refused)?
+            .lock()
+            .or_poisoned()?;
         if pool.poisoned
             || pool.quarantined.iter().any(Option::is_some)
             || Some(pool.family) != self.family
@@ -335,7 +346,7 @@ impl NativeOwnedPageVec {
     // Called before an operation can mutate any page. The original shared
     // queue and this local scratch retain distinct, fully admitted backings.
     // Whole-recipe preconstruction outside the writer remains a factory join.
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn prepare_local_like(
         &mut self,
         original: &Self,
@@ -380,7 +391,7 @@ impl NativeOwnedPageVec {
         }
     }
 
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     fn prepare_family(
         resources: &NativePageResources,
         count: usize,
@@ -409,7 +420,7 @@ impl Deref for NativeOwnedPageVec {
 }
 impl NativeOwnedPageVec {
     pub(crate) fn push(&mut self, page: PageNumber) {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if self._allocation.is_some() {
             // The fixed executor must prove/prepay the full push bound before
             // any tree mutation. No late allocating insertion is permitted.
@@ -429,7 +440,7 @@ impl NativeOwnedPageVec {
         if maximum_pages < source.len() {
             return Err(super::page_resources::refused());
         }
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         match (&self._allocation, &source._allocation) {
             (None, None) => {} // original ordinary Vec behavior/growth
             (Some(destination), Some(origin)) => {
@@ -481,7 +492,7 @@ impl NativeOwnedPageVec {
     // raw-map representation. Ordinary buffers retain exactly their old Vec.
     // There is no guardless conversion of an actually charged buffer.
     pub(super) fn into_ordinary(self) -> crate::Result<Vec<PageNumber>> {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if self._allocation.is_some() {
             return Err(super::page_resources::refused());
         }
@@ -499,9 +510,9 @@ impl NativeOwnedPageVec {
 }
 pub(crate) struct NativeOwnedPageVecIter {
     pages: alloc::vec::IntoIter<PageNumber>,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     _local_pool: Option<super::NativeOwnedShared<crate::sync::Mutex<NativeLocalFreedPool>>>,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     _allocation: Option<NativeControlAllocation>,
 }
 impl Iterator for NativeOwnedPageVecIter {
@@ -520,9 +531,9 @@ impl IntoIterator for NativeOwnedPageVec {
     fn into_iter(self) -> Self::IntoIter {
         NativeOwnedPageVecIter {
             pages: self.pages.into_iter(),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             _local_pool: self.local_pool,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             _allocation: self._allocation,
         }
     }
@@ -547,7 +558,7 @@ pub(super) struct NativeAdoptedPageBatch {
     pub(super) already_claimed: bool,
 }
 
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 mod vector_transfer_tests {
     use super::super::{container_bounds, page_resources::NativePageResources};
     use super::{NativeOwnedPageVec, NativePageVectorFamily};
@@ -635,7 +646,7 @@ mod vector_transfer_tests {
     }
 }
 
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 struct NativeLocalFreedPool {
     slots: [Option<NativeOwnedPageVec>; 3],
     // No extra backing allocation: retain an undrained original local owner
@@ -651,7 +662,7 @@ struct NativeLocalFreedPool {
 #[derive(Default)]
 pub(crate) struct NativeLocalPageVec {
     pages: NativeOwnedPageVec,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pool: Option<super::NativeOwnedShared<crate::sync::Mutex<NativeLocalFreedPool>>>,
 }
 impl Deref for NativeLocalPageVec {
@@ -666,7 +677,7 @@ impl DerefMut for NativeLocalPageVec {
     }
 }
 impl NativeLocalPageVec {
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn prepare_for(
         &mut self,
         original: &NativeOwnedPageVec,
@@ -694,7 +705,7 @@ impl NativeLocalPageVec {
             if !core::ptr::eq(&**pool, &**origin_pool) {
                 return Err(refused());
             }
-            let state = pool.lock()?;
+            let state = pool.lock().or_poisoned()?;
             if state.poisoned || state.quarantined.iter().any(Option::is_some) {
                 return Err(refused());
             }
@@ -703,7 +714,7 @@ impl NativeLocalPageVec {
         if self.pages.capacity() != 0 || self.pages._allocation.is_some() {
             return Err(refused());
         }
-        let mut state = origin_pool.lock()?;
+        let mut state = origin_pool.lock().or_poisoned()?;
         if state.poisoned
             || state.quarantined.iter().any(Option::is_some)
             || Some(state.family) != original.family
@@ -740,7 +751,7 @@ impl NativeLocalPageVec {
 }
 impl Drop for NativeLocalPageVec {
     fn drop(&mut self) {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if let Some(pool) = self.pool.take() {
             // No allocation or early PN free on any path. Normal operations
             // merge/drain before return; a nonempty abnormal local is retained
@@ -774,7 +785,7 @@ impl Drop for NativeLocalPageVec {
     }
 }
 
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 mod fixed_local_tests {
     use super::*;
     use crate::sync::Mutex;

@@ -21,7 +21,7 @@ pub struct NativeReadContextPlan<'read> {
 impl NativeReadContextPlan<'_> {
     // Numerical regression control only; cannot increase any admitted limit or
     // change production visibility. The conservative original quote is retained.
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn shorten_page_capacity_for_test(&mut self, capacity: usize) {
         self.limits.page_bytes = self.limits.page_bytes.min(capacity);
     }
@@ -146,7 +146,7 @@ pub(crate) fn read_context_work_bound(
     Ok(peak)
 }
 
-#[cfg(all(test, not(feature = "logging"), not(feature = "experimental-api-5")))]
+#[cfg(all(test, not(feature = "logging")))]
 #[path = "native_read_context_tests.rs"]
 mod tests;
 

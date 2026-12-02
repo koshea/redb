@@ -1,8 +1,9 @@
 use super::fixed_scratch::ScratchVec;
-#[cfg(not(redb_no_std))]
+use crate::error::LockResultExt;
+#[cfg(feature = "std")]
 #[path = "owned_cursor_source.rs"]
 mod owned_cursor_source;
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) use owned_cursor_source::NativeFixedCursorPool;
 #[derive(Clone, Copy)]
 pub(crate) enum FixedCursorKey {
@@ -1826,7 +1827,7 @@ impl<'a, K: Key + 'static, V: Value + 'static> CursorTree<'a, K, V> {
     }
 
     fn prepare_local_freed(&mut self) -> Result<()> {
-        let original = self.master_free_list.lock()?;
+        let original = self.master_free_list.lock().or_poisoned()?;
         self.page_allocator
             .prepare_local_freed(&original, &mut self.freed)
     }

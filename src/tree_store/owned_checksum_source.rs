@@ -1,5 +1,6 @@
 //! Preadmitted checksum frames for the closed fixed executor.
 use crate::Result;
+use crate::error::LockResultExt;
 use crate::sync::Mutex;
 use crate::tree_store::btree_base::Checksum;
 use crate::tree_store::fixed_scratch::{PreparedVec, ScratchVec};
@@ -61,7 +62,7 @@ impl NativeChecksumPool {
         )?;
         let result = Self { owner };
         {
-            let mut owner = result.owner.lock()?;
+            let mut owner = result.owner.lock().or_poisoned()?;
             owner
                 .slots
                 .try_reserve_exact(depth)
@@ -76,7 +77,7 @@ impl NativeChecksumPool {
         Ok(result)
     }
     pub(crate) fn require_available(&self, resources: &NativePageResources) -> Result<()> {
-        let owner = self.owner.lock()?;
+        let owner = self.owner.lock().or_poisoned()?;
         owner.admission.require_for(resources)?;
         if !owner.allocation.belongs_to(resources) {
             return Err(refused());
@@ -92,7 +93,7 @@ impl NativeChecksumPool {
         depth: usize,
     ) -> Result<ScratchVec<Child>> {
         let slot = {
-            let owner = self.owner.lock()?;
+            let owner = self.owner.lock().or_poisoned()?;
             owner.admission.require_for(resources)?;
             if !owner.allocation.belongs_to(resources) {
                 return Err(refused());

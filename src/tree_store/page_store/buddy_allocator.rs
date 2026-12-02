@@ -871,7 +871,7 @@ mod encoded_layout_source_tests {
         let mut source =
             BuddyAllocator::from_bytes_source_recording(&encoded, &resources, Some(&mut facts))
                 .unwrap();
-        let mut ordinary = BuddyAllocator::from_bytes(&encoded);
+        let mut ordinary = BuddyAllocator::from_bytes(&encoded).unwrap();
         assert_eq!(source.free.capacity(), layout.count());
         assert_eq!(source.to_vec(), encoded);
         assert_eq!(
@@ -916,7 +916,7 @@ mod encoded_layout_source_tests {
             .unwrap();
         let resources = limit(needed);
         let mut source = BuddyAllocator::from_bytes_source(&encoded, &resources).unwrap();
-        let mut ordinary = BuddyAllocator::from_bytes(&encoded);
+        let mut ordinary = BuddyAllocator::from_bytes(&encoded).unwrap();
         source.resize(65);
         ordinary.resize(65);
         let smaller = source.to_vec();
@@ -959,7 +959,7 @@ mod encoded_layout_source_tests {
             );
             assert_eq!(resources.current(), 0);
             assert_eq!(facts.finish().unwrap().retained().buffer_count(), 0);
-            assert!(catch_unwind(|| BuddyAllocator::from_bytes(&bytes)).is_err());
+            assert!(BuddyAllocator::from_bytes(&bytes).is_none());
         }
         let mut trailing = encoded.clone();
         trailing.extend_from_slice(&[17, 23, 99]);
@@ -976,7 +976,10 @@ mod encoded_layout_source_tests {
         let resources = limit(needed);
         let source = BuddyAllocator::from_bytes_source(&trailing, &resources).unwrap();
         assert_eq!(source.to_vec(), encoded);
-        assert_eq!(BuddyAllocator::from_bytes(&trailing).to_vec(), encoded);
+        assert_eq!(
+            BuddyAllocator::from_bytes(&trailing).unwrap().to_vec(),
+            encoded
+        );
         drop(source);
         assert_eq!(resources.current(), 0);
 
@@ -988,7 +991,10 @@ mod encoded_layout_source_tests {
         let resources = limit(layout.source_capacity_bound().unwrap());
         let source = BtreeBitmap::from_bytes_source(&trailing, &resources).unwrap();
         assert_eq!(source.to_vec(), encoded);
-        assert_eq!(BtreeBitmap::from_bytes(&trailing).to_vec(), encoded);
+        assert_eq!(
+            BtreeBitmap::from_bytes(&trailing).unwrap().to_vec(),
+            encoded
+        );
         drop(source);
         assert_eq!(resources.current(), 0);
     }
@@ -1066,7 +1072,7 @@ mod encoded_layout_source_tests {
                 source.prepare_source_resize(target, &resources).unwrap();
             }
             source.resize(target);
-            let mut ordinary = BuddyAllocator::from_bytes(&encoded);
+            let mut ordinary = BuddyAllocator::from_bytes(&encoded).unwrap();
             ordinary.resize(target);
             assert_eq!(source.to_vec(), ordinary.to_vec());
             assert_eq!(
@@ -1113,7 +1119,7 @@ mod encoded_layout_source_tests {
         let mut source = BuddyAllocator::from_bytes_source(&encoded, &resources).unwrap();
         source.prepare_source_resize(8192, &resources).unwrap();
         source.resize(8192);
-        let mut ordinary = BuddyAllocator::from_bytes(&encoded);
+        let mut ordinary = BuddyAllocator::from_bytes(&encoded).unwrap();
         ordinary.resize(8192);
         assert_eq!(source.to_vec(), ordinary.to_vec());
         drop(source);

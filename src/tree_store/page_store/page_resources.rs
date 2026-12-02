@@ -3,8 +3,6 @@
 //! No Source/engine authority or caller-defined callback is stored here. A complete
 //! native plan must admit the counter/control allocation and every other graph
 //! before enabling this owner outside tests.
-#[cfg(not(redb_no_std))]
-use crate::io;
 use crate::{Result, StorageError};
 use alloc::{boxed::Box, sync::Arc};
 use core::mem::{align_of, size_of};
@@ -65,13 +63,13 @@ pub(crate) struct NativePageResources(SharedCounter, Option<usize>);
 
 // Serial state is inline and priced by the actual Counter control quote. It
 // contains no Engine, Source ledger, caller callback or auxiliary allocation.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 struct ManagedAdmission {
     serial: usize,
     open: bool,
     ceiling: usize,
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl ManagedAdmission {
     fn initial(ceiling: usize) -> Self {
         Self {
@@ -84,18 +82,18 @@ impl ManagedAdmission {
 
 // An internal admission owner, NOT a public writer or complete-plan proof.
 // Its only production caller will be the consuming complete fixed executor.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) struct NativeNumericalEpoch {
     resources: NativePageResources,
     closed: bool,
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) struct NativeClosedNumericalEpoch {
     resources: NativePageResources,
     serial: usize,
     admitted_upper: usize,
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl NativeNumericalEpoch {
     pub(crate) fn resources(&self) -> &NativePageResources {
         &self.resources
@@ -132,7 +130,7 @@ impl NativeNumericalEpoch {
         })
     }
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl Drop for NativeNumericalEpoch {
     fn drop(&mut self) {
         if self.closed {
@@ -150,7 +148,7 @@ impl Drop for NativeNumericalEpoch {
         }
     }
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl NativeClosedNumericalEpoch {
     // This is only admission accounting. The final factory must JOIN the full
     // fifteen-family guarded-owner census, actual root/recipe/profile, all
@@ -191,7 +189,7 @@ impl SharedCounter {
         self.0.as_deref().expect("live native numerical counter")
     }
 
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     fn try_into_unique(mut self) -> core::result::Result<Counter, ()> {
         let counter = self.0.take().expect("live native numerical counter");
         match Arc::try_unwrap(counter) {
@@ -216,48 +214,38 @@ struct Counter {
     limit: usize,
     no_global_cache: bool,
     current: AtomicUsize,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     admission: crate::sync::Mutex<ManagedAdmission>,
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     admitted_high_water: AtomicUsize,
     // Single-threaded deterministic fixture observation, never admission.
     // [current payload bytes, peak payload bytes, current buffers, peak buffers]
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     materialized: [AtomicUsize; 4],
     // Deterministic single-owner diagnostic only. These independent atomics
     // are NOT a concurrently coherent snapshot and never change admission.
     // Actual control quotes use size_of::<Counter>, including cfgtest fields.
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     read_refusal: [AtomicUsize; 4],
     // Fixed, owning cfgtest evidence only; no admissions, callbacks or heap trace.
     // The private address is compared internally and never returned/logged.
     // Concrete Counter size/control quotes include this mutex and five rows.
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     fixed_phases: std::sync::Mutex<(Option<usize>, [[u64; 11]; 5], u8)>,
     // Actual checked-writer child backing: builds, unguarded, transfers, unguarded transfers.
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     branch_children_observation: [AtomicUsize; 4],
     // Actual checked-writer key backing: builds/unowned, into_parts/unowned,
     // owned split separators/unowned. Inline diagnostic only, never admission.
     // Every owning Counter quote includes these cfgtest atomics via sizeof.
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     branch_key_observation: [AtomicUsize; 6],
     // Already-admitted numerical ownership; only our private destruction runs.
     _retainer: NativeNumericalRetainer,
-    #[cfg(all(
-        test,
-        not(redb_no_std),
-        not(feature = "logging"),
-        not(feature = "experimental-api-5")
-    ))]
+    #[cfg(all(test, feature = "std", not(feature = "logging")))]
     final_release_pause: std::sync::Mutex<Option<FinalReleasePause>>,
 }
-#[cfg(all(
-    test,
-    not(redb_no_std),
-    not(feature = "logging"),
-    not(feature = "experimental-api-5")
-))]
+#[cfg(all(test, feature = "std", not(feature = "logging")))]
 struct FinalReleasePause {
     arrived: Arc<std::sync::Barrier>,
     resume: Arc<std::sync::Barrier>,
@@ -266,17 +254,17 @@ pub(crate) struct NativePageAllocation {
     counter: SharedCounter,
     bytes: usize,
     payload_bytes: usize,
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     materialized: bool,
 }
 
 // Closed numerical admission identity for one actual fixed observation.
 // No resource getter, admission method, native owner or mutation capability.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) struct NativeFixedObservationAdmission {
     resources: NativePageResources,
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl NativeFixedObservationAdmission {
     pub(crate) fn require_for(&self, resources: &NativePageResources) -> Result<()> {
         if !self.resources.same_pool(resources) || self.resources.1 != resources.1 {
@@ -296,18 +284,18 @@ impl NativeFixedObservationAdmission {
 }
 
 // Numerical control ownership on the EXISTING counter, not a second family.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) struct NativeControlAllocation {
     counter: SharedCounter,
     bytes: usize,
 }
-#[cfg(all(test, debug_assertions, not(redb_no_std)))]
+#[cfg(all(test, debug_assertions, feature = "std"))]
 impl NativeControlAllocation {
     pub(super) fn reserved_bytes(&self) -> usize {
         self.bytes
     }
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl NativeControlAllocation {
     pub(super) fn same_pool(&self, other: &Self) -> bool {
         match (&self.counter.0, &other.counter.0) {
@@ -323,7 +311,7 @@ impl NativeControlAllocation {
         }
     }
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl Drop for NativeControlAllocation {
     fn drop(&mut self) {
         let before = self
@@ -337,14 +325,14 @@ impl Drop for NativeControlAllocation {
 impl NativePageResources {
     // Closed numerical-only wrapper support. This does not authorize native
     // allocation or mutation and does not acquire first-party admission.
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn retained_pool_control_capacity_bytes<T: Send + Sync + 'static>()
     -> core::result::Result<u64, super::allocator_reopen_facts::AllocatorResourceError> {
         super::resource_build_profile::NativeResourceBuildProfile::require()
             .map_err(|_| super::allocator_reopen_facts::AllocatorResourceError::Unsupported)?;
         Self::fixed_write_control_capacity_bytes::<T>()
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn from_retained_pool_data<T: Send + Sync + 'static>(
         limit: usize,
         value: T,
@@ -356,7 +344,7 @@ impl NativePageResources {
         ))
     }
 
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn record_read_refusal_for_test(
         &self,
         kind: usize,
@@ -372,7 +360,7 @@ impl NativePageResources {
         fields[3].store(second, Ordering::Relaxed);
         fields[0].store(kind, Ordering::Release);
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn read_refusal_for_test(&self) -> (usize, usize, usize, usize) {
         let fields = &self.0.get().read_refusal;
         let kind = fields[0].load(Ordering::Acquire);
@@ -384,34 +372,29 @@ impl NativePageResources {
         )
     }
 
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn numerical(limit: usize) -> Self {
         Self(
             SharedCounter::new(Counter {
                 limit,
                 no_global_cache: false,
                 current: AtomicUsize::new(0),
-                #[cfg(not(redb_no_std))]
+                #[cfg(feature = "std")]
                 admission: crate::sync::Mutex::new(ManagedAdmission::initial(limit)),
-                #[cfg(all(test, not(redb_no_std)))]
+                #[cfg(all(test, feature = "std"))]
                 admitted_high_water: AtomicUsize::new(0),
-                #[cfg(all(test, not(redb_no_std)))]
+                #[cfg(all(test, feature = "std"))]
                 materialized: [const { AtomicUsize::new(0) }; 4],
-                #[cfg(all(test, not(redb_no_std)))]
+                #[cfg(all(test, feature = "std"))]
                 read_refusal: [const { AtomicUsize::new(0) }; 4],
-                #[cfg(all(test, not(redb_no_std)))]
+                #[cfg(all(test, feature = "std"))]
                 fixed_phases: std::sync::Mutex::new((None, [[0; 11]; 5], 0)),
-                #[cfg(all(test, not(redb_no_std)))]
+                #[cfg(all(test, feature = "std"))]
                 branch_children_observation: core::array::from_fn(|_| AtomicUsize::new(0)),
-                #[cfg(all(test, not(redb_no_std)))]
+                #[cfg(all(test, feature = "std"))]
                 branch_key_observation: core::array::from_fn(|_| AtomicUsize::new(0)),
                 _retainer: NativeNumericalRetainer::new(()),
-                #[cfg(all(
-                    test,
-                    not(redb_no_std),
-                    not(feature = "logging"),
-                    not(feature = "experimental-api-5")
-                ))]
+                #[cfg(all(test, feature = "std", not(feature = "logging")))]
                 final_release_pause: std::sync::Mutex::new(None),
             }),
             None,
@@ -419,29 +402,29 @@ impl NativePageResources {
     }
     // Consumed only by the future complete fixed-write constructor after its
     // exact peak is admitted. The retainer is data-only, never engine authority.
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn for_fixed_write(limit: usize, retainer: NativeNumericalRetainer) -> Self {
         Self(
             SharedCounter::new(Counter {
                 limit,
                 no_global_cache: true,
                 current: AtomicUsize::new(0),
-                #[cfg(not(redb_no_std))]
+                #[cfg(feature = "std")]
                 admission: crate::sync::Mutex::new(ManagedAdmission::initial(limit)),
-                #[cfg(all(test, not(redb_no_std)))]
+                #[cfg(all(test, feature = "std"))]
                 admitted_high_water: AtomicUsize::new(0),
-                #[cfg(all(test, not(redb_no_std)))]
+                #[cfg(all(test, feature = "std"))]
                 materialized: [const { AtomicUsize::new(0) }; 4],
-                #[cfg(all(test, not(redb_no_std)))]
+                #[cfg(all(test, feature = "std"))]
                 read_refusal: [const { AtomicUsize::new(0) }; 4],
-                #[cfg(all(test, not(redb_no_std)))]
+                #[cfg(all(test, feature = "std"))]
                 fixed_phases: std::sync::Mutex::new((None, [[0; 11]; 5], 0)),
-                #[cfg(all(test, not(redb_no_std)))]
+                #[cfg(all(test, feature = "std"))]
                 branch_children_observation: core::array::from_fn(|_| AtomicUsize::new(0)),
-                #[cfg(all(test, not(redb_no_std)))]
+                #[cfg(all(test, feature = "std"))]
                 branch_key_observation: core::array::from_fn(|_| AtomicUsize::new(0)),
                 _retainer: retainer,
-                #[cfg(all(test, not(feature = "logging"), not(feature = "experimental-api-5")))]
+                #[cfg(all(test, not(feature = "logging")))]
                 final_release_pause: std::sync::Mutex::new(None),
             }),
             None,
@@ -450,7 +433,7 @@ impl NativePageResources {
     pub(crate) fn is_source_write(&self) -> bool {
         self.0.get().no_global_cache
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn seal_fixed_observation_admission(
         &self,
     ) -> Result<NativeFixedObservationAdmission> {
@@ -463,16 +446,16 @@ impl NativePageResources {
         result.require_current()?;
         Ok(result)
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn current(&self) -> usize {
         self.0.get().current.load(Ordering::Acquire)
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn admitted_high_water_for_test(&self) -> usize {
         self.0.get().admitted_high_water.load(Ordering::Acquire)
     }
 
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn observe_branch_children_for_test(&self, prepared: bool, transfer: bool) {
         let offset = if transfer { 2 } else { 0 };
         self.0.get().branch_children_observation[offset].fetch_add(1, Ordering::AcqRel);
@@ -480,14 +463,14 @@ impl NativePageResources {
             self.0.get().branch_children_observation[offset + 1].fetch_add(1, Ordering::AcqRel);
         }
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn branch_children_observation_for_test(&self) -> [usize; 4] {
         core::array::from_fn(|i| {
             self.0.get().branch_children_observation[i].load(Ordering::Acquire)
         })
     }
 
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn observe_branch_keys_for_test(&self, prepared: bool, transfer: bool) {
         let offset = if transfer { 2 } else { 0 };
         self.0.get().branch_key_observation[offset].fetch_add(1, Ordering::AcqRel);
@@ -495,19 +478,19 @@ impl NativePageResources {
             self.0.get().branch_key_observation[offset + 1].fetch_add(1, Ordering::AcqRel);
         }
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn observe_split_key_for_test(&self, prepared: bool) {
         self.0.get().branch_key_observation[4].fetch_add(1, Ordering::AcqRel);
         if !prepared {
             self.0.get().branch_key_observation[5].fetch_add(1, Ordering::AcqRel);
         }
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn branch_key_observation_for_test(&self) -> [usize; 6] {
         core::array::from_fn(|i| self.0.get().branch_key_observation[i].load(Ordering::Acquire))
     }
 
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn materialized_observation_for_test(&self) -> (usize, usize, usize, usize) {
         let fields = &self.0.get().materialized;
         (
@@ -517,7 +500,7 @@ impl NativePageResources {
             fields[3].load(Ordering::Acquire),
         )
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn record_fixed_phase_for_test(
         &self,
         phase: usize,
@@ -529,27 +512,27 @@ impl NativePageResources {
         trace.1[phase][..10].copy_from_slice(&row);
         trace.1[phase][10] = u64::from(original == budget_address);
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn record_fixed_phase_fault_for_test(&self, phase: u8) {
         let mut trace = self.0.get().fixed_phases.lock().unwrap();
         assert_eq!(trace.2, 0);
         trace.2 = phase;
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn fixed_phase_fault_for_test(&self) -> u8 {
         self.0.get().fixed_phases.lock().unwrap().2
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn fixed_phases_for_test(&self) -> [[u64; 11]; 5] {
         self.0.get().fixed_phases.lock().unwrap().1
     }
 
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn page_charge_for_test(bytes: usize) -> Result<usize> {
         Self::page_allocation_bound(bytes)
     }
 
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn control_capacity_bytes()
     -> core::result::Result<u64, super::allocator_reopen_facts::AllocatorResourceError> {
         Self::fixed_write_control_capacity_bytes::<()>()
@@ -557,7 +540,7 @@ impl NativePageResources {
     // Quote the concrete incoming numerical value BEFORE either allocation.
     // The complete Source factory must use its actual type, never the unit
     // quote used by the non-Source numerical constructor.
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn fixed_write_control_capacity_bytes<T>()
     -> core::result::Result<u64, super::allocator_reopen_facts::AllocatorResourceError> {
         use super::read_only_resource::ReadOnlyResourceProfile;
@@ -566,7 +549,7 @@ impl NativePageResources {
             .ok_or(super::allocator_reopen_facts::AllocatorResourceError::Overflow)
     }
 
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn try_into_drained(
         self,
     ) -> core::result::Result<(), super::allocator_reopen_facts::AllocatorResourceError> {
@@ -583,12 +566,7 @@ impl NativePageResources {
         drop(counter);
         Ok(())
     }
-    #[cfg(all(
-        test,
-        not(redb_no_std),
-        not(feature = "logging"),
-        not(feature = "experimental-api-5")
-    ))]
+    #[cfg(all(test, feature = "std", not(feature = "logging")))]
     pub(crate) fn pause_final_release_for_test(
         &self,
         arrived: Arc<std::sync::Barrier>,
@@ -623,7 +601,7 @@ impl NativePageResources {
             .ok_or_else(refused)
     }
 
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn begin_managed_epoch(
         &self,
         fully_admitted_ceiling: usize,
@@ -648,7 +626,7 @@ impl NativePageResources {
             closed: false,
         })
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn same_pool(&self, other: &Self) -> bool {
         match (&self.0.0, &other.0.0) {
             (Some(left), Some(right)) => Arc::ptr_eq(left, right),
@@ -658,15 +636,15 @@ impl NativePageResources {
     fn reserve_amount(&self, bytes: usize, _physical: usize) -> Result<()> {
         // Keep this bounded native mutex through the admission CAS. Checking
         // a serial and dropping its lock before CAS would allow a close race.
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         let state = self.0.get().admission.lock().map_err(|_| refused())?;
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         let limit = match self.1 {
             Some(serial) if state.open && state.serial == serial => state.ceiling,
             None if state.serial == 0 => self.0.get().limit,
             _ => return Err(refused()),
         };
-        #[cfg(redb_no_std)]
+        #[cfg(not(feature = "std"))]
         let limit = self.0.get().limit;
         let mut current = self.0.get().current.load(Ordering::Acquire);
         loop {
@@ -674,7 +652,7 @@ impl NativePageResources {
                 .checked_add(bytes)
                 .filter(|next| *next <= limit)
                 .ok_or_else(|| {
-                    #[cfg(all(test, not(redb_no_std)))]
+                    #[cfg(all(test, feature = "std"))]
                     self.record_read_refusal_for_test(
                         4,
                         _physical,
@@ -692,7 +670,7 @@ impl NativePageResources {
                 Ok(_) => {
                     // Includes admitted-but-unused tokens and metadata controls,
                     // not only materialized payloads. Never reset while live.
-                    #[cfg(all(test, not(redb_no_std)))]
+                    #[cfg(all(test, feature = "std"))]
                     self.0
                         .get()
                         .admitted_high_water
@@ -703,7 +681,7 @@ impl NativePageResources {
             }
         }
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn admit_control(&self, bytes: usize) -> Result<NativeControlAllocation> {
         self.reserve_amount(bytes, 0)?;
         Ok(NativeControlAllocation {
@@ -719,7 +697,7 @@ impl NativePageResources {
             counter: self.0.clone(),
             bytes,
             payload_bytes,
-            #[cfg(all(test, not(redb_no_std)))]
+            #[cfg(all(test, feature = "std"))]
             materialized: false,
         })
     }
@@ -730,29 +708,24 @@ impl NativePageResources {
                 limit,
                 no_global_cache: false,
                 current: AtomicUsize::new(0),
-                #[cfg(not(redb_no_std))]
+                #[cfg(feature = "std")]
                 admission: crate::sync::Mutex::new(ManagedAdmission::initial(limit)),
-                #[cfg(all(test, not(redb_no_std)))]
+                #[cfg(all(test, feature = "std"))]
                 admitted_high_water: AtomicUsize::new(0),
-                #[cfg(all(test, not(redb_no_std)))]
+                #[cfg(all(test, feature = "std"))]
                 materialized: [const { AtomicUsize::new(0) }; 4],
-                #[cfg(all(test, not(redb_no_std)))]
+                #[cfg(all(test, feature = "std"))]
                 read_refusal: [const { AtomicUsize::new(0) }; 4],
-                #[cfg(all(test, not(redb_no_std)))]
+                #[cfg(all(test, feature = "std"))]
                 fixed_phases: std::sync::Mutex::new((None, [[0; 11]; 5], 0)),
-                #[cfg(all(test, not(redb_no_std)))]
+                #[cfg(all(test, feature = "std"))]
                 branch_children_observation: core::array::from_fn(|_| AtomicUsize::new(0)),
-                #[cfg(all(test, not(redb_no_std)))]
+                #[cfg(all(test, feature = "std"))]
                 branch_key_observation: core::array::from_fn(|_| AtomicUsize::new(0)),
                 // Existing test-only Arc markers retain their original semantics.
                 // They are not admissible first-party Source numerical owners.
                 _retainer: NativeNumericalRetainer::new(retainer),
-                #[cfg(all(
-                    test,
-                    not(redb_no_std),
-                    not(feature = "logging"),
-                    not(feature = "experimental-api-5")
-                ))]
+                #[cfg(all(test, feature = "std", not(feature = "logging")))]
                 final_release_pause: std::sync::Mutex::new(None),
             }),
             None,
@@ -774,7 +747,7 @@ impl NativePageAllocation {
     // bytes exist. Fresh unused admission tokens never reach this marker.
     // Only fixed-write no-global-cache buffers participate; legacy cached
     // ordinary allocations are not reattributed by a numerical observer.
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(super) fn record_materialized_for_test(&mut self) {
         if !self.counter.get().no_global_cache {
             return;
@@ -814,7 +787,7 @@ impl Drop for NativePageAllocation {
         // SharedPageBytes drops its actual bytes Arc first, then the closed
         // SharedPageAllocation into_inner frees that Arc control before this
         // returned allocation is destroyed. Never decrement on logical free.
-        #[cfg(all(test, not(redb_no_std)))]
+        #[cfg(all(test, feature = "std"))]
         if self.materialized {
             let fields = &self.counter.get().materialized;
             let before = fields[0].fetch_sub(self.payload_bytes, Ordering::AcqRel);
@@ -827,12 +800,7 @@ impl Drop for NativePageAllocation {
             .get()
             .current
             .fetch_sub(self.bytes, Ordering::AcqRel);
-        #[cfg(all(
-            test,
-            not(redb_no_std),
-            not(feature = "logging"),
-            not(feature = "experimental-api-5")
-        ))]
+        #[cfg(all(test, feature = "std", not(feature = "logging")))]
         if before == self.bytes {
             let pause = self
                 .counter
@@ -846,21 +814,16 @@ impl Drop for NativePageAllocation {
                 pause.resume.wait();
             }
         }
-        #[cfg(not(all(
-            test,
-            not(redb_no_std),
-            not(feature = "logging"),
-            not(feature = "experimental-api-5")
-        )))]
+        #[cfg(not(all(test, feature = "std", not(feature = "logging"))))]
         let _ = before;
     }
 }
 pub(super) fn refused() -> StorageError {
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     {
-        StorageError::Io(io::Error::from(std::io::ErrorKind::OutOfMemory))
+        StorageError::Io(std::io::Error::from(std::io::ErrorKind::OutOfMemory))
     }
-    #[cfg(redb_no_std)]
+    #[cfg(not(feature = "std"))]
     {
         StorageError::Unsupported
     }

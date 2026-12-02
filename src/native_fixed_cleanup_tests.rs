@@ -1637,7 +1637,7 @@ fn native_fixed_system_phase_exact_key_cursor_can_increase_live_leaf_count() {
         assert_eq!(shapes[2].2[0], (5, 402));
         assert!(shapes[3..].iter().all(|shape| shape.1 == 0));
         {
-            let mut removed = table.extract_from_if(0_u128..=0_u128, |_, _| true).unwrap();
+            let mut removed = table.extract_if(0_u128..=0_u128, |_, _| true).unwrap();
             let (key, value) = removed.next().unwrap().unwrap();
             assert_eq!(key.value(), 0);
             assert_eq!(value.value(), &[0_u8; 1010]);

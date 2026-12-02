@@ -1,4 +1,4 @@
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 #[path = "owned_packing_source.rs"]
 mod owned_packing_source;
 use super::fixed_scratch::ScratchVec;
@@ -28,9 +28,9 @@ use alloc::vec::Vec;
 use core::cmp::{max, min};
 use core::marker::PhantomData;
 use core::ops::Range;
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(super) use owned_packing_source::FixedPackedLeaf;
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) use owned_packing_source::NativeFixedPackingPool;
 
 #[derive(Debug)]
@@ -65,7 +65,7 @@ enum DeletedPairs {
     Many(Vec<usize>),
 }
 
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 impl DeletionResult {
     fn trace_partial(
         &self,
@@ -97,21 +97,21 @@ impl DeletedPairs {
 // includes the node holding the tree's original last entry.
 enum ReplacementLeaves {
     Ordinary(Vec<(PageNumber, Vec<u8>)>),
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     Source(ScratchVec<FixedPackedLeaf>),
 }
 impl ReplacementLeaves {
     fn len(&self) -> usize {
         match self {
             Self::Ordinary(v) => v.len(),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             Self::Source(v) => v.len(),
         }
     }
     fn get(&self, index: usize) -> Option<(PageNumber, &[u8])> {
         match self {
             Self::Ordinary(v) => v.get(index).map(|(page, key)| (*page, key.as_slice())),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             Self::Source(v) => v.get(index).map(|leaf| (leaf.page, leaf.upper.as_slice())),
         }
     }
@@ -215,7 +215,7 @@ impl<'a, 'b, K: Key + 'static, V: Value + 'static> MutateHelper<'a, 'b, K, V> {
     }
 
     fn finish_deletion(&mut self, deletion_result: DeletionResult, new_length: u64) -> Result {
-        #[cfg(all(test, not(redb_no_std)))]
+        #[cfg(all(test, feature = "std"))]
         let _partial_trace = deletion_result.trace_partial(self.page_allocator);
         let new_root = match deletion_result {
             Subtree(page) => Some(BtreeHeader::new(page, DEFERRED, new_length)),
@@ -457,7 +457,7 @@ impl<'a, 'b, K: Key + 'static, V: Value + 'static> MutateHelper<'a, 'b, K, V> {
     // commit, so pages already built are transient in-memory state reclaimed
     // on rollback.
     fn build_replacement_leaves(&self, buffer: &OwnedEntryBuffer) -> Result<ReplacementLeaves> {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if self.page_allocator.is_checked_source() {
             return self.build_fixed_replacement_leaves(buffer);
         }
@@ -530,7 +530,7 @@ impl<'a, 'b, K: Key + 'static, V: Value + 'static> MutateHelper<'a, 'b, K, V> {
     // Same greedy/last-two balancing algorithm, using readonly indexed source
     // entries and actual prepaid plan/output backing. Fixed native keys have
     // 16B separators; branch_separator returns the original left key for them.
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     fn build_fixed_replacement_leaves(
         &self,
         buffer: &OwnedEntryBuffer,
@@ -661,7 +661,7 @@ impl<'a, 'b, K: Key + 'static, V: Value + 'static> MutateHelper<'a, 'b, K, V> {
         let length = self.root.map_or(0, |header| header.length);
         let leaves = match self.build_replacement_leaves(entries)? {
             ReplacementLeaves::Ordinary(leaves) => leaves,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             ReplacementLeaves::Source(_) => return Err(crate::tree_store::source_owner_refused()),
         };
         let mut nodes: Vec<SplicedNode> = leaves
@@ -949,7 +949,7 @@ impl<'a, 'b, K: Key + 'static, V: Value + 'static> MutateHelper<'a, 'b, K, V> {
                             branch_separator::<K>(key, accessor.entry(0).unwrap().key()),
                             self.page_allocator,
                         )?;
-                        #[cfg(all(test, not(redb_no_std)))]
+                        #[cfg(all(test, feature = "std"))]
                         self.page_allocator
                             .observe_split_key_for_test(split_key.is_prepared());
                         Ok(InsertionResult {
@@ -968,7 +968,7 @@ impl<'a, 'b, K: Key + 'static, V: Value + 'static> MutateHelper<'a, 'b, K, V> {
                             branch_separator::<K>(accessor.last_entry().key(), key),
                             self.page_allocator,
                         )?;
-                        #[cfg(all(test, not(redb_no_std)))]
+                        #[cfg(all(test, feature = "std"))]
                         self.page_allocator
                             .observe_split_key_for_test(split_key.is_prepared());
                         Ok(InsertionResult {
@@ -1083,7 +1083,7 @@ impl<'a, 'b, K: Key + 'static, V: Value + 'static> MutateHelper<'a, 'b, K, V> {
                         branch_separator::<K>(accessor.last_entry().key(), key),
                         self.page_allocator,
                     )?;
-                    #[cfg(all(test, not(redb_no_std)))]
+                    #[cfg(all(test, feature = "std"))]
                     self.page_allocator
                         .observe_split_key_for_test(split_key.is_prepared());
                     let mut builder = LeafBuilder::new(
@@ -1165,7 +1165,7 @@ impl<'a, 'b, K: Key + 'static, V: Value + 'static> MutateHelper<'a, 'b, K, V> {
                 } else {
                     let (new_page1, split_key, new_page2) = builder.build_split::<K>()?;
                     let split_key = OwnedSeparator::copy(split_key.as_ref(), self.page_allocator)?;
-                    #[cfg(all(test, not(redb_no_std)))]
+                    #[cfg(all(test, feature = "std"))]
                     self.page_allocator
                         .observe_split_key_for_test(split_key.is_prepared());
                     let page_number = page.get_page_number();
@@ -1339,7 +1339,7 @@ impl<'a, 'b, K: Key + 'static, V: Value + 'static> MutateHelper<'a, 'b, K, V> {
                 let result = if builder.should_split() {
                     let (new_page1, split_key, new_page2) = builder.build_split()?;
                     let split_key = split_key.into_owned_separator();
-                    #[cfg(all(test, not(redb_no_std)))]
+                    #[cfg(all(test, feature = "std"))]
                     self.page_allocator
                         .observe_split_key_for_test(split_key.is_prepared());
                     InsertionResult {
@@ -1705,7 +1705,7 @@ impl<'a, 'b, K: Key + 'static, V: Value + 'static> MutateHelper<'a, 'b, K, V> {
         child_index: usize,
         result: DeletionResult,
     ) -> Result<DeletionResult> {
-        #[cfg(all(test, not(redb_no_std)))]
+        #[cfg(all(test, feature = "std"))]
         let _partial_trace = result.trace_partial(self.page_allocator);
         let original_page_number = page.get_page_number();
         if let Subtree(new_child) = result {

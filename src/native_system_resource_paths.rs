@@ -21,29 +21,29 @@ pub(crate) use allocator_purge::{
 #[path = "native_profiled_system.rs"]
 mod profiled_system;
 pub(crate) use profiled_system::NativePreparedProfiledSystemResources;
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) use profiled_system::{
     NativeDetachedProfiledSystemResources, NativeSystemDetachmentFailure,
 };
 
 type PathResult<T> = core::result::Result<T, NativeKeyPathError>;
 
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 #[path = "native_allocated_prefix.rs"]
 mod allocated_prefix;
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(super) use allocated_prefix::NativeAllocatedPrefix;
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) use allocated_prefix::NativeAllocatedPrefixWork;
 
 #[path = "native_selected_freed_prefix.rs"]
 mod selected_prefix;
 pub(crate) use selected_prefix::NativeSelectedFreedPrefix;
 
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 #[path = "native_freed_point_recipe.rs"]
 mod freed_point_recipe;
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) use freed_point_recipe::{
     NativeFreedAppendGapRecipe, NativeFreedAppendPositions, NativeFreedPointRecipe,
     NativeSelectedFreedFrontiers,
@@ -152,7 +152,7 @@ impl<'read, 'epoch, 'tracker> NativeSystemRead<'read, 'epoch, 'tracker> {
     pub(crate) fn observed_horizon(&self) -> TransactionId {
         self.horizon
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn fixed_cleanup_allocated_keys_for_fixture(&self) -> alloc::vec::Vec<(u64, u64)> {
         let Some(tree) = self
             .open_normal::<TransactionIdWithPagination, PageList<'static>>(
@@ -176,7 +176,7 @@ impl<'read, 'epoch, 'tracker> NativeSystemRead<'read, 'epoch, 'tracker> {
         result
     }
 
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn fixed_phase_witness_for_fixture(
         &self,
         numerical: &crate::tree_store::NativeNumericalEpoch,
@@ -203,7 +203,7 @@ impl<'read, 'epoch, 'tracker> NativeSystemRead<'read, 'epoch, 'tracker> {
             .get_system_root()
             .ok_or(NativeKeyPathError::UnsupportedState)?;
         let page = resolver.get_page(header.root, PageHint::Clean)?;
-        witness.lock().map_err(StorageError::from)?.retain_actual(
+        crate::error::LockResultExt::or_poisoned(witness.lock())?.retain_actual(
             0,
             self.read.mem.get_last_committed_transaction_id()?,
             header,
@@ -213,7 +213,7 @@ impl<'read, 'epoch, 'tracker> NativeSystemRead<'read, 'epoch, 'tracker> {
         Ok(witness)
     }
 
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn actual_post_emission_for_phase_fixture(
         &self,
         witness: &crate::transactions::NativeFixedPhaseWitness,
@@ -252,7 +252,7 @@ impl<'read, 'epoch, 'tracker> NativeSystemRead<'read, 'epoch, 'tracker> {
         (rows, numbers, actual_main_retired)
     }
 
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn fixed_cleanup_freed_keys_for_fixture(&self) -> alloc::vec::Vec<(bool, u64, u64)> {
         let mut result = alloc::vec::Vec::new();
         for (system, name) in [
@@ -326,7 +326,7 @@ impl<'read, 'epoch, 'tracker> NativeSystemRead<'read, 'epoch, 'tracker> {
             committed,
             selected_records,
             selected_prefix,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             selected_frontiers: None,
         };
         drop(self); // Destroy the SYSTEM namespace's cached root as well.
@@ -334,7 +334,7 @@ impl<'read, 'epoch, 'tracker> NativeSystemRead<'read, 'epoch, 'tracker> {
         Ok(prepared)
     }
 
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn prepare_reclamation_with_freed_frontiers(
         self,
         budget: &mut ReclamationBudget,
@@ -363,7 +363,7 @@ impl<'read, 'epoch, 'tracker> NativeSystemRead<'read, 'epoch, 'tracker> {
         Ok(prepared)
     }
 
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn next_write_for_fixture(&self) -> u64 {
         self.require_current().unwrap();
         self.next_write.raw_id()
@@ -893,11 +893,11 @@ pub(crate) struct NativePreparedReclamation<'read, 'epoch, 'tracker> {
     committed: TransactionId,
     selected_records: usize,
     selected_prefix: NativeSelectedFreedPrefix,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     selected_frontiers: Option<NativeSelectedFreedFrontiers>,
 }
 impl NativePreparedReclamation<'_, '_, '_> {
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     fn detachment_state_for_test(
         &self,
     ) -> (
@@ -915,7 +915,7 @@ impl NativePreparedReclamation<'_, '_, '_> {
             self.selected_frontiers.is_some(),
         )
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn selected_frontiers(&self) -> PathResult<Option<&NativeSelectedFreedFrontiers>> {
         self.require_before_write()?;
         Ok(self.selected_frontiers.as_ref())
@@ -967,7 +967,7 @@ impl NativePreparedReclamation<'_, '_, '_> {
             .transaction_tracker
             .require_prepared_resource_writer(self.epoch, transaction.transaction_id)
             .map_err(NativeKeyPathError::Epoch)?;
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if let Some(prefix) = self
             .budget
             .as_ref()
@@ -992,7 +992,7 @@ impl NativePreparedReclamation<'_, '_, '_> {
 }
 // The original fence/budget and guarded selected facts move inseparably.
 // There is deliberately no budget getter/installation/extraction on this owner.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(super) struct NativeDetachedReclamation<'work> {
     binding: crate::db::NativePreparedSystemBinding<'work>,
     budget: Option<ReclamationBudget>,
@@ -1000,7 +1000,7 @@ pub(super) struct NativeDetachedReclamation<'work> {
     selected_prefix: NativeSelectedFreedPrefix,
     selected_frontiers: Option<NativeSelectedFreedFrontiers>,
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl NativeDetachedReclamation<'_> {
     pub(super) fn phase_forests(
         &self,
@@ -1067,7 +1067,7 @@ impl NativeDetachedReclamation<'_> {
             .ok_or(NativeKeyPathError::UnsupportedState)
     }
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl<'read, 'epoch, 'work> NativePreparedReclamation<'read, 'epoch, 'work> {
     fn detach_parts(
         &mut self,
@@ -1112,10 +1112,10 @@ impl Drop for NativePreparedReclamation<'_, '_, '_> {
     fn drop(&mut self) {}
 }
 
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 #[path = "native_system_inspection_tests.rs"]
 mod inspection_tests;
 
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 #[path = "native_system_namespace_tests.rs"]
 mod namespace_profile_tests;

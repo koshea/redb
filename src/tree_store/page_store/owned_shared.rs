@@ -3,7 +3,7 @@
 //! Ordinary aliases keep their existing raw Arc allocation and destruction.
 //! Source aliases price their actual value/control allocation before creation;
 //! every strong alias participates in final shell-before-value retirement.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 use super::page_resources::{
     NativeControlAllocation, NativeFixedObservationAdmission, NativePageResources,
 };
@@ -15,10 +15,10 @@ pub(crate) struct NativeOwnedShared<T> {
 }
 enum SharedKind<T> {
     Ordinary(Arc<T>),
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     Source(Option<Arc<OwnedValue<T>>>),
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 struct OwnedValue<T> {
     // Value, including its separately guarded native buffers, dies first.
     value: T,
@@ -30,14 +30,14 @@ impl<T> NativeOwnedShared<T> {
             inner: SharedKind::Ordinary(Arc::new(value)),
         }
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn source(value: T, resources: &NativePageResources) -> crate::Result<Self> {
         Ok(Self::prepare_source_retained(resources, 0)?.finish(value))
     }
     // The typed shared header and its entire enclosed extra retained graph are
     // admitted together, before that graph is allocated. No guard/raw Arc or
     // caller-defined retirement callback leaves this closed prepared owner.
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn prepare_source_retained(
         resources: &NativePageResources,
         extra_retained_bytes: usize,
@@ -53,7 +53,7 @@ impl<T> NativeOwnedShared<T> {
     }
     // Crate-private native construction only. The saved serial is checked
     // again before final construction transfer; same Counter != same epoch.
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn prepare_source_retained_current(
         resources: &NativePageResources,
         extra_retained_bytes: usize,
@@ -63,12 +63,12 @@ impl<T> NativeOwnedShared<T> {
         prepared.admission = Some(admission);
         Ok(prepared)
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     fn source_control_capacity_bytes()
     -> core::result::Result<u64, super::allocator_reopen_facts::AllocatorResourceError> {
         super::read_only_resource::ReadOnlyResourceProfile::arc_allocation::<OwnedValue<T>>()
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn control_capacity_bytes(
         &self,
     ) -> core::result::Result<u64, super::allocator_reopen_facts::AllocatorResourceError> {
@@ -82,16 +82,16 @@ impl<T> NativeOwnedShared<T> {
     pub(crate) fn same_allocation(&self, other: &Self) -> bool {
         match (&self.inner, &other.inner) {
             (SharedKind::Ordinary(a), SharedKind::Ordinary(b)) => Arc::ptr_eq(a, b),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             (SharedKind::Source(a), SharedKind::Source(b)) => Arc::ptr_eq(
                 a.as_ref().expect("live closed native alias"),
                 b.as_ref().expect("live closed native alias"),
             ),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             _ => false,
         }
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn source_capacity_bytes() -> crate::Result<usize> {
         // Sole native pinned Arc layout calculator, actual OwnedValue<T>.
         let bytes =
@@ -101,7 +101,7 @@ impl<T> NativeOwnedShared<T> {
     pub(crate) fn strong_count(&self) -> usize {
         match &self.inner {
             SharedKind::Ordinary(value) => Arc::strong_count(value),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             SharedKind::Source(value) => {
                 Arc::strong_count(value.as_ref().expect("live closed native alias"))
             }
@@ -109,14 +109,14 @@ impl<T> NativeOwnedShared<T> {
     }
 }
 // Source-only: ordinary/NoStd shared aliases keep their original representation.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) struct NativePreparedShared<T> {
     allocation: NativeControlAllocation,
     // Construction-only serial custody; no change to OwnedValue<T> layout.
     admission: Option<NativeFixedObservationAdmission>,
     value: core::marker::PhantomData<fn() -> T>,
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl<T> NativePreparedShared<T> {
     pub(crate) fn require_current(&self) -> crate::Result<()> {
         self.admission
@@ -137,7 +137,7 @@ impl<T> Clone for NativeOwnedShared<T> {
     fn clone(&self) -> Self {
         let inner = match &self.inner {
             SharedKind::Ordinary(value) => SharedKind::Ordinary(value.clone()),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             SharedKind::Source(value) => SharedKind::Source(Some(
                 value.as_ref().expect("live closed native alias").clone(),
             )),
@@ -150,14 +150,14 @@ impl<T> Deref for NativeOwnedShared<T> {
     fn deref(&self) -> &T {
         match &self.inner {
             SharedKind::Ordinary(value) => value,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             SharedKind::Source(value) => &value.as_ref().expect("live closed native alias").value,
         }
     }
 }
 impl<T> Drop for NativeOwnedShared<T> {
     fn drop(&mut self) {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if let SharedKind::Source(value) = &mut self.inner {
             if let Some(value) = value.take() {
                 // Every Source strong reference uses this protocol. The one
@@ -169,7 +169,7 @@ impl<T> Drop for NativeOwnedShared<T> {
     }
 }
 
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 mod tests {
     use super::*;
     use core::sync::atomic::{AtomicUsize, Ordering};

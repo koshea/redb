@@ -4,7 +4,7 @@
 // The exact pinned core/alloc sources are attested by the encompassing runner.
 // No private std layout equality is assumed: sum each public constituent plus
 // one full maximum-alignment padding allowance per actual Custom field.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) fn native_cold_string_error_bytes(message: usize) -> crate::Result<u64> {
     use super::ReadOnlyResourceProfile as P;
     use super::{container_bounds as b, page_resources::refused};
@@ -46,7 +46,7 @@ pub(crate) fn native_cold_string_error_bytes(message: usize) -> crate::Result<u6
 // RawVec growth has old capacity < required length <= output length. Hence
 // final <= max(2*output, MIN_NON_ZERO_CAP), old <= output. This accounts for
 // simultaneous old/new buffers rather than pricing only the final String.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) fn native_cold_format_work_bytes(output: usize) -> crate::Result<u64> {
     use super::{container_bounds as b, page_resources::refused};
     let final_capacity = output.checked_mul(2).ok_or_else(refused)?.max(8);
@@ -61,7 +61,7 @@ pub(crate) fn native_cold_format_work_bytes(output: usize) -> crate::Result<u64>
         .ok_or_else(refused)
 }
 
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(crate) fn native_cold_fixed_error_work_bytes() -> crate::Result<usize> {
     use super::page_resources::refused;
     let u32_digits = u32::MAX.ilog10() as usize + 1;

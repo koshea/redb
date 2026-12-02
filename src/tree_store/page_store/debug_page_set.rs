@@ -3,13 +3,13 @@
 //! guarded Source capacity; only replacement or physical owner destruction can.
 use super::base::PageNumber;
 use super::fast_hash::PageNumberHashSet;
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 use super::page_resources::{NativeControlAllocation, NativePageResources, refused};
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 use alloc::vec::Vec;
 use core::fmt;
 
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 struct SourcePages {
     // Backing deallocates before its numerical owner.
     pages: Vec<PageNumber>,
@@ -18,15 +18,15 @@ struct SourcePages {
 #[derive(Default)]
 pub(super) struct NativeDebugPageSet {
     ordinary: PageNumberHashSet,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     source: Option<SourcePages>,
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     fail_ordinary_reserve: bool,
 }
 impl NativeDebugPageSet {
     pub(super) fn len(&self) -> usize {
         let count = self.ordinary.len();
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         let count = count + self.source.as_ref().map_or(0, |source| source.pages.len());
         count
     }
@@ -37,7 +37,7 @@ impl NativeDebugPageSet {
         if self.ordinary.contains(page) {
             return true;
         }
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if self
             .source
             .as_ref()
@@ -51,7 +51,7 @@ impl NativeDebugPageSet {
         if self.contains(&page) {
             return false;
         }
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if let Some(source) = &mut self.source {
             // Complete demand and selected-family checks occur BEFORE PN or
             // mutable-page mutation. This is only that private invariant.
@@ -66,7 +66,7 @@ impl NativeDebugPageSet {
         if self.ordinary.remove(page) {
             return true;
         }
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if let Some(source) = &mut self.source {
             if let Ok(index) = source.pages.binary_search(page) {
                 source.pages.remove(index);
@@ -77,34 +77,34 @@ impl NativeDebugPageSet {
     }
     pub(super) fn clear(&mut self) {
         self.ordinary.clear();
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if let Some(source) = &mut self.source {
             source.pages.clear();
         }
     }
     pub(super) fn iter(&self) -> impl Iterator<Item = &PageNumber> {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         {
             self.ordinary
                 .iter()
                 .chain(self.source.iter().flat_map(|source| source.pages.iter()))
         }
-        #[cfg(redb_no_std)]
+        #[cfg(not(feature = "std"))]
         {
             self.ordinary.iter()
         }
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn has_source_storage(&self) -> bool {
         self.source.is_some()
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn belongs_to(&self, resources: &NativePageResources) -> bool {
         self.source
             .as_ref()
             .is_some_and(|source| source.allocation.belongs_to(resources))
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn prepare_source(
         &mut self,
         additional: usize,
@@ -139,7 +139,7 @@ impl NativeDebugPageSet {
         drop(old); // old backing first; every moved PN has exactly one new owner
         Ok(())
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn before_mutation(
         &self,
         resources: Option<&NativePageResources>,
@@ -157,7 +157,7 @@ impl NativeDebugPageSet {
             _ => Err(refused()),
         }
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn handoff_ordinary(&mut self) -> crate::Result<()> {
         let Some(source) = self.source.as_ref() else {
             return Ok(());
@@ -180,13 +180,13 @@ impl NativeDebugPageSet {
         drop(old);
         Ok(())
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(super) fn source_buffer_for_test(&self) -> (usize, usize) {
         self.source.as_ref().map_or((0, 0), |source| {
             (source.pages.capacity(), source.pages.as_ptr() as usize)
         })
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(super) fn fail_next_ordinary_reserve_for_test(&mut self) {
         self.fail_ordinary_reserve = true;
     }

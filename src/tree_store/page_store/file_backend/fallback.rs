@@ -16,7 +16,7 @@ pub struct FileBackend {
 }
 
 impl FileBackend {
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn fresh_readonly_full_range_capacity_bytes()
     -> Result<u64, super::super::allocator_reopen_facts::AllocatorResourceError> {
         Err(super::super::allocator_reopen_facts::AllocatorResourceError::Unsupported)

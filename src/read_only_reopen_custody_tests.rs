@@ -1,6 +1,5 @@
 // req: STO-020, REC-001, REC-003, REC-005, PRJ-004
 use super::*;
-#[cfg(feature = "experimental-api-5")]
 use crate::ReadableTable;
 use crate::{Database, ReadOnlyDatabase, ReadableDatabase, TableDefinition};
 use std::fs::OpenOptions;
@@ -38,7 +37,7 @@ fn reader(custody: &ReadOnlyReopenFileCustody) -> ReadOnlyDatabase {
     .unwrap()
 }
 fn outsider_refused(path: &std::path::Path) {
-    let observer = FileBackend::new(open(path)).unwrap();
+    let observer = FileBackend::new(open(path));
     assert!(
         !observer
             .try_lock_range(Bound::Unbounded, Bound::Unbounded)
@@ -81,7 +80,7 @@ fn native_readonly_custody_preserves_exclusion_through_actual_cache_close_and_re
     assert_eq!(std::fs::read(file.path()).unwrap(), before);
     let inherited = custody.shared.file.0.try_clone().unwrap();
     drop(custody);
-    let observer = FileBackend::new(open(file.path())).unwrap();
+    let observer = FileBackend::new(open(file.path()));
     assert!(
         observer
             .try_lock_range(Bound::Unbounded, Bound::Unbounded)
@@ -168,15 +167,15 @@ fn native_readonly_custody_fixed_subleases_reject_overflow_and_stale_close() {
     assert!(second.len().is_ok());
     assert!(!custody.is_drained().unwrap());
     assert_eq!(
-        second.write(0, b"invalid").unwrap_err().kind(),
+        std::io::Error::from(second.write(0, b"invalid").unwrap_err()).kind(),
         io::ErrorKind::PermissionDenied
     );
     assert_eq!(
-        second.set_len(1).unwrap_err().kind(),
+        std::io::Error::from(second.set_len(1).unwrap_err()).kind(),
         io::ErrorKind::PermissionDenied
     );
     assert_eq!(
-        second.sync_data().unwrap_err().kind(),
+        std::io::Error::from(second.sync_data().unwrap_err()).kind(),
         io::ErrorKind::PermissionDenied
     );
     drop(first);
@@ -219,7 +218,7 @@ fn native_readonly_custody_close_joins_actual_synchronous_access_without_sleep()
 #[test]
 fn native_readonly_custody_refusal_releases_own_legacy_lock_and_preserves_foreign_native_lock() {
     let file = fixture();
-    let foreign = FileBackend::new(open(file.path())).unwrap();
+    let foreign = FileBackend::new(open(file.path()));
     assert!(
         foreign
             .try_lock_range(Bound::Unbounded, Bound::Unbounded)
@@ -229,7 +228,7 @@ fn native_readonly_custody_refusal_releases_own_legacy_lock_and_preserves_foreig
     let legacy = open(file.path());
     legacy.try_lock().unwrap();
     legacy.unlock().unwrap();
-    let observer = FileBackend::new(open(file.path())).unwrap();
+    let observer = FileBackend::new(open(file.path()));
     assert!(
         !observer
             .try_lock_range(Bound::Unbounded, Bound::Unbounded)
@@ -317,7 +316,7 @@ fn native_readonly_original_descriptor_final_real_read_alias_retains_both_exclus
         b"original"
     );
     drop(read);
-    let native_writer = FileBackend::new(open(file.path())).unwrap();
+    let native_writer = FileBackend::new(open(file.path()));
     assert!(
         native_writer
             .try_lock_range(Bound::Unbounded, Bound::Unbounded)
@@ -347,7 +346,7 @@ mod prepaid_component {
                 if error.kind() == io::ErrorKind::OutOfMemory));
     }
     fn exclusions_released(path: &std::path::Path) {
-        let observer = FileBackend::new(open(path)).unwrap();
+        let observer = FileBackend::new(open(path));
         assert!(
             observer
                 .try_lock_range(Bound::Unbounded, Bound::Unbounded)
@@ -474,7 +473,7 @@ mod prepaid_component {
         let resources = epoch.resources().clone();
         let file = fixture();
         let before = std::fs::read(file.path()).unwrap();
-        let foreign = FileBackend::new(open(file.path())).unwrap();
+        let foreign = FileBackend::new(open(file.path()));
         assert!(
             foreign
                 .try_lock_range(Bound::Unbounded, Bound::Unbounded)
@@ -493,7 +492,7 @@ mod prepaid_component {
         let legacy = open(file.path());
         legacy.try_lock().unwrap();
         legacy.unlock().unwrap();
-        let observer = FileBackend::new(open(file.path())).unwrap();
+        let observer = FileBackend::new(open(file.path()));
         assert!(
             !observer
                 .try_lock_range(Bound::Unbounded, Bound::Unbounded)

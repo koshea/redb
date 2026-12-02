@@ -2338,7 +2338,7 @@ mod test {
         fn write(&self, offset: u64, data: &[u8]) -> Result<(), BackendError> {
             self.writes.fetch_add(1, Ordering::SeqCst);
             if self.fail_write_once.swap(false, Ordering::AcqRel) {
-                return Err(std::io::Error::other("injected cache writeback failure"));
+                return Err(std::io::Error::other("injected cache writeback failure").into());
             }
             self.inner.write(offset, data)
         }
@@ -2975,23 +2975,31 @@ mod source_read_cache_tests {
         }
     }
     impl StorageBackend for ObservedBackend {
-        fn len(&self) -> std::io::Result<u64> {
+        fn len(&self) -> core::result::Result<u64, crate::BackendError> {
             self.file.len()
         }
-        fn read(&self, offset: u64, bytes: &mut [u8]) -> std::io::Result<()> {
+        fn read(
+            &self,
+            offset: u64,
+            bytes: &mut [u8],
+        ) -> core::result::Result<(), crate::BackendError> {
             self.reads.fetch_add(1, Ordering::AcqRel);
             self.file.read(offset, bytes)
         }
-        fn set_len(&self, len: u64) -> std::io::Result<()> {
+        fn set_len(&self, len: u64) -> core::result::Result<(), crate::BackendError> {
             self.file.set_len(len)
         }
-        fn sync_data(&self) -> std::io::Result<()> {
+        fn sync_data(&self) -> core::result::Result<(), crate::BackendError> {
             self.file.sync_data()
         }
-        fn write(&self, offset: u64, bytes: &[u8]) -> std::io::Result<()> {
+        fn write(
+            &self,
+            offset: u64,
+            bytes: &[u8],
+        ) -> core::result::Result<(), crate::BackendError> {
             self.file.write(offset, bytes)
         }
-        fn close(&self) -> std::io::Result<()> {
+        fn close(&self) -> core::result::Result<(), crate::BackendError> {
             self.closed_at
                 .store(self.resources.current(), Ordering::Release);
             self.file.close()
@@ -3024,7 +3032,7 @@ mod source_read_cache_tests {
         resources: &NativePageResources,
     ) -> (Box<dyn StorageBackend>, Arc<AtomicUsize>, Arc<AtomicUsize>) {
         // Genuine O_RDONLY descriptor and native shared full-range lock.
-        let file = FileBackend::new(File::open(path).unwrap()).unwrap();
+        let file = FileBackend::new(File::open(path).unwrap());
         assert!(
             file.try_lock_shared_range(Bound::Unbounded, Bound::Unbounded)
                 .unwrap()
@@ -3059,7 +3067,6 @@ mod source_read_cache_tests {
                 .open(path)
                 .unwrap(),
         )
-        .unwrap()
     }
 
     // req: STO-020, REC-001

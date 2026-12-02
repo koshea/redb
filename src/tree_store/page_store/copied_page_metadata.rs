@@ -185,6 +185,6 @@ impl SharedCopiedPageMetadata {
     }
 }
 
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 #[path = "copied_page_metadata_tests.rs"]
 mod tests;

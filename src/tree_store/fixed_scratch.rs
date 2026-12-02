@@ -1,30 +1,31 @@
 //! Internal bare-storage slots. A checkout grants no page/tree authority.
 use crate::Result;
-#[cfg(not(redb_no_std))]
+use crate::error::LockResultExt;
+#[cfg(feature = "std")]
 use crate::sync::Mutex;
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 use crate::tree_store::page_store::{
     NativeControlAllocation, NativeFixedObservationAdmission, NativeNumericalEpoch,
     NativePageResources, point_vector_bytes,
 };
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 use crate::tree_store::{NativeOwnedShared, PageResolver};
 use alloc::vec::Vec;
 use core::ops::{Deref, RangeBounds};
 
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 struct Slot<T> {
     storage: Option<Vec<T>>,
     admission: NativeFixedObservationAdmission,
     allocation: NativeControlAllocation,
 }
 // The bare Vec in Slot never contains a checkout/owner. No backedge exists.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(super) struct PreparedVec<T> {
     owner: NativeOwnedShared<Mutex<Slot<T>>>,
     requested: usize,
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl<T> Clone for PreparedVec<T> {
     fn clone(&self) -> Self {
         Self {
@@ -33,7 +34,7 @@ impl<T> Clone for PreparedVec<T> {
         }
     }
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl<T> PreparedVec<T> {
     pub(super) fn capacity_bytes(requested: usize) -> Result<usize> {
         usize::try_from(point_vector_bytes::<T>(requested).map_err(|_| refused())?)
@@ -67,7 +68,7 @@ impl<T> PreparedVec<T> {
         )?;
         let result = Self { owner, requested };
         {
-            let mut slot = result.owner.lock()?;
+            let mut slot = result.owner.lock().or_poisoned()?;
             let mut storage = Vec::new();
             storage
                 .try_reserve_exact(requested)
@@ -78,7 +79,7 @@ impl<T> PreparedVec<T> {
         Ok(result)
     }
     pub(super) fn require_available(&self, resources: &NativePageResources) -> Result<()> {
-        let slot = self.owner.lock()?;
+        let slot = self.owner.lock().or_poisoned()?;
         slot.admission.require_for(resources)?;
         if !resources.is_source_write()
             || !slot.allocation.belongs_to(resources)
@@ -96,7 +97,7 @@ impl<T> PreparedVec<T> {
         resources: &NativePageResources,
     ) -> Result<Option<ScratchVec<T>>> {
         let storage = {
-            let mut slot = self.owner.lock()?;
+            let mut slot = self.owner.lock().or_poisoned()?;
             // Refusal is distinct from a live checkout. Never scan past a
             // foreign, closed, poisoned or malformed slot as if merely busy.
             slot.admission.require_for(resources)?;
@@ -125,14 +126,14 @@ impl<T> PreparedVec<T> {
 // There is deliberately no Clone, raw Vec extraction or growing DerefMut.
 pub(super) struct ScratchVec<T> {
     storage: Option<Vec<T>>,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     owner: Option<PreparedVec<T>>,
 }
 impl<T> Default for ScratchVec<T> {
     fn default() -> Self {
         Self {
             storage: Some(Vec::new()),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             owner: None,
         }
     }
@@ -141,13 +142,13 @@ impl<T> ScratchVec<T> {
     pub(super) fn ordinary(storage: Vec<T>) -> Self {
         Self {
             storage: Some(storage),
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             owner: None,
         }
     }
     pub(super) fn try_push(&mut self, value: T) -> Result<()> {
         let storage = self.storage.as_mut().expect("live scratch storage");
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if self.owner.is_some() && storage.len() == storage.capacity() {
             return Err(refused());
         }
@@ -167,11 +168,11 @@ impl<T> ScratchVec<T> {
             .as_slice()
     }
     pub(super) fn is_prepared(&self) -> bool {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         {
             self.owner.is_some()
         }
-        #[cfg(redb_no_std)]
+        #[cfg(not(feature = "std"))]
         {
             false
         }
@@ -216,12 +217,12 @@ impl<T> ScratchVec<T> {
 impl ScratchVec<u8> {
     pub(super) fn try_extend_from_slice(&mut self, values: &[u8]) -> Result<()> {
         let storage = self.storage.as_mut().expect("live scratch storage");
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         let count = storage
             .len()
             .checked_add(values.len())
             .ok_or_else(refused)?;
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if self.owner.is_some() && count > storage.capacity() {
             return Err(refused());
         }
@@ -246,7 +247,7 @@ impl<T> Drop for ScratchVec<T> {
         // T can include actual PageImpl. It physically drops before returning
         // backing and before the LAST closed numerical control can retire.
         storage.clear();
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if let Some(pool) = &self.owner {
             if let Ok(mut slot) = pool.owner.lock() {
                 if slot.storage.is_none() {
@@ -259,11 +260,11 @@ impl<T> Drop for ScratchVec<T> {
     }
 }
 fn refused() -> crate::StorageError {
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     {
         crate::tree_store::source_owner_refused()
     }
-    #[cfg(redb_no_std)]
+    #[cfg(not(feature = "std"))]
     {
         crate::StorageError::PreviousIo
     }

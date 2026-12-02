@@ -340,7 +340,7 @@ mod tests {
             original.clear(bit);
         }
         let encoded = original.to_vec();
-        let decoded = BtreeBitmap::from_bytes(&encoded);
+        let decoded = BtreeBitmap::from_bytes(&encoded).unwrap();
         assert_eq!(decoded.to_vec(), encoded);
         for bit in [0, 64, 8192] {
             assert!(!decoded.get(bit));
@@ -359,7 +359,8 @@ mod tests {
                 container_bounds::vector_storage::<u64>(decoded.data.capacity()).unwrap()
             );
             let mut recorder = AllocatorParseRecorder::new();
-            let parsed = U64GroupedBitmap::from_bytes_recording(&encoded, Some(&mut recorder));
+            let parsed =
+                U64GroupedBitmap::from_bytes_recording(&encoded, Some(&mut recorder)).unwrap();
             let facts = recorder.finish().unwrap();
             assert_eq!(parsed.to_vec(), encoded);
             assert_eq!(
@@ -384,7 +385,7 @@ mod tests {
         original.clear(0);
         original.clear(64);
         let encoded = original.to_vec();
-        let mut decoded = BtreeBitmap::from_bytes(&encoded);
+        let mut decoded = BtreeBitmap::from_bytes(&encoded).unwrap();
         let before: Vec<_> = decoded
             .heights
             .iter()
@@ -444,16 +445,15 @@ mod tests {
                 U64BitmapEncodedLayout::inspect(truncated),
                 Err(AllocatorResourceError::Incomplete)
             ));
-            assert!(catch_unwind(|| U64GroupedBitmap::from_bytes(truncated)).is_err());
+            assert!(U64GroupedBitmap::from_bytes(truncated).is_none());
         }
-        // Framing does not invent logical-bit validation absent from the sole
-        // old parser. Its ordinary owned result and bytes remain unchanged.
+        // Framing does not invent logical-bit validation, but the ordinary
+        // parser refuses a logical length its words cannot hold.
         let mut framed = encoded.clone();
         framed[..size_of::<u32>()].copy_from_slice(&u32::MAX.to_le_bytes());
         let layout = U64BitmapEncodedLayout::inspect(&framed).unwrap();
-        let decoded = U64GroupedBitmap::from_bytes(&framed);
-        assert_eq!(layout.logical_len(), decoded.len());
-        assert_eq!(layout.words(), decoded.data.capacity());
+        assert_eq!(layout.logical_len(), u32::MAX);
+        assert!(U64GroupedBitmap::from_bytes(&framed).is_none());
     }
 
     #[test]
@@ -467,7 +467,8 @@ mod tests {
         assert_eq!(layout.words(), 0);
         assert_eq!(layout.capacity_bound().unwrap().allocator_bytes, 0);
         let mut recorder = AllocatorParseRecorder::new();
-        let decoded = U64GroupedBitmap::from_bytes_recording(&encoded, Some(&mut recorder));
+        let decoded =
+            U64GroupedBitmap::from_bytes_recording(&encoded, Some(&mut recorder)).unwrap();
         let facts = recorder.finish().unwrap();
         assert_eq!(decoded.to_vec(), encoded);
         assert_eq!(decoded.data.capacity(), 0);

@@ -189,6 +189,10 @@ impl ColdParts {
     }
 }
 
+// redb 5 is redb 4.4 with experimental-api-5 always on, under which this path was refused.
+// The port keeps that refusal: lifting it is a separate decision
+const COLD_PREPAID_SUPPORTED: bool = false;
+
 fn open_prepaid_maintenance_file(
     file: File,
     original_epoch: &NativeNumericalEpoch,
@@ -196,7 +200,7 @@ fn open_prepaid_maintenance_file(
     let mut parts = ColdParts::new(file, original_epoch.resources().clone());
     let result = (|| -> ReopenResult<()> {
         original_epoch.require_open()?;
-        if cfg!(any(feature = "logging", feature = "experimental-api-5")) {
+        if cfg!(feature = "logging") || !COLD_PREPAID_SUPPORTED {
             return Err(ReadOnlyReopenError::Unsupported);
         }
         parts.admission = Some(prepare_cold_read_admission(original_epoch)?);
@@ -297,6 +301,7 @@ mod tests {
 
     // req: STO-020, REC-001, REC-003, REC-005, PRJ-004
     #[test]
+    #[ignore = "the cold prepaid open stays refused on redb 5, as under experimental-api-5"]
     fn native_prepaid_cold_chain_fixed_n_minus_one_refuses_before_file_custody() {
         let file = fixture();
         let before = std::fs::read(file.path()).unwrap();
@@ -327,6 +332,7 @@ mod tests {
 
     // req: STO-020, REC-001, REC-003, REC-005, PRJ-004
     #[test]
+    #[ignore = "the cold prepaid open stays refused on redb 5, as under experimental-api-5"]
     fn native_prepaid_cold_chain_real_allocator_plan_reopens_same_pool_after_old_phase_retirement()
     {
         let file = fixture();
@@ -376,6 +382,7 @@ mod tests {
 
     // req: STO-020, REC-001, REC-003, REC-005, PRJ-004
     #[test]
+    #[ignore = "the cold prepaid open stays refused on redb 5, as under experimental-api-5"]
     fn native_prepaid_cold_chain_owned_empty_file_error_retains_custody_and_refunds_after_error_drop()
      {
         let file = tempfile::NamedTempFile::new().unwrap();
@@ -415,6 +422,7 @@ mod tests {
 
     // req: STO-020, REC-001, REC-003, REC-005, PRJ-004
     #[test]
+    #[ignore = "the cold prepaid open stays refused on redb 5, as under experimental-api-5"]
     fn native_prepaid_cold_chain_epoch_close_refuses_transition_and_keeps_actual_graph_until_failure_drop()
      {
         let file = fixture();
@@ -436,6 +444,30 @@ mod tests {
         drop(failure);
         assert_eq!(pool.reserved_bytes(), 0);
         drop(closed);
+        drop(ReadOnlyReopenFileCustody::acquire(File::open(file.path()).unwrap()).unwrap());
+        assert_eq!(std::fs::read(file.path()).unwrap(), before);
+    }
+
+    // req: STO-020, REC-001
+    #[test]
+    fn native_prepaid_cold_chain_is_refused_before_file_custody_on_redb_5() {
+        let file = fixture();
+        let before = std::fs::read(file.path()).unwrap();
+        let pool = pool(LIMIT);
+        let epoch = pool.begin_managed_epoch(LIMIT).unwrap();
+        let Err(failure) = open_prepaid_maintenance_file(File::open(file.path()).unwrap(), &epoch)
+        else {
+            panic!("the cold prepaid open must stay refused");
+        };
+        assert!(failure.parts.custody.is_none());
+        assert!(failure.parts.database.is_none());
+        assert!(matches!(
+            failure.parts.error.as_ref(),
+            Some(ReadOnlyReopenError::Unsupported)
+        ));
+        drop(failure);
+        assert_eq!(pool.reserved_bytes(), 0);
+        drop(epoch);
         drop(ReadOnlyReopenFileCustody::acquire(File::open(file.path()).unwrap()).unwrap());
         assert_eq!(std::fs::read(file.path()).unwrap(), before);
     }

@@ -1,7 +1,6 @@
 //! Real native rewrites; numerical component only, not Source/plan authority.
 // req: STO-020, PRJ-004, REC-001
 use super::*;
-#[cfg(feature = "experimental-api-5")]
 use crate::ReadableTable;
 use crate::transactions::TransactionIdWithPagination;
 use crate::{Database, Durability, ReadableDatabase, TableDefinition};

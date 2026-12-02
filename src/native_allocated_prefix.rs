@@ -2,6 +2,7 @@
 //! complete resource factory, Source authority, or a production service policy.
 use super::freed_point_recipe::{NativeFreedPointRecipe, SelectedPoint};
 use super::{NativeKeyPathError as E, NativeSystemRead, PathResult};
+use crate::error::LockResultExt;
 use crate::transaction_tracker::TransactionId;
 use crate::transactions::{
     DATA_ALLOCATED_TABLE, PageList, SystemTable, TransactionIdWithPagination, WriteTransaction,
@@ -122,7 +123,7 @@ impl NativeAllocatedPrefix {
             return Err(crate::tree_store::source_owner_refused());
         }
         {
-            let savepoints = tx.savepoint_state.lock()?;
+            let savepoints = tx.savepoint_state.lock().or_poisoned()?;
             if savepoints.has_created_or_deleted() || !savepoints.invalidated.is_empty() {
                 return Err(crate::tree_store::source_owner_refused());
             }

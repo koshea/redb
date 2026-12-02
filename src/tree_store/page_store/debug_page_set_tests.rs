@@ -231,24 +231,22 @@ struct FailingBackend {
     failed: Arc<AtomicUsize>,
 }
 impl StorageBackend for FailingBackend {
-    fn len(&self) -> std::io::Result<u64> {
+    fn len(&self) -> core::result::Result<u64, crate::BackendError> {
         self.inner.len()
     }
-    fn read(&self, at: u64, out: &mut [u8]) -> std::io::Result<()> {
+    fn read(&self, at: u64, out: &mut [u8]) -> core::result::Result<(), crate::BackendError> {
         self.inner.read(at, out)
     }
-    fn set_len(&self, n: u64) -> std::io::Result<()> {
+    fn set_len(&self, n: u64) -> core::result::Result<(), crate::BackendError> {
         self.inner.set_len(n)
     }
-    fn sync_data(&self) -> std::io::Result<()> {
+    fn sync_data(&self) -> core::result::Result<(), crate::BackendError> {
         self.inner.sync_data()
     }
-    fn write(&self, at: u64, data: &[u8]) -> std::io::Result<()> {
+    fn write(&self, at: u64, data: &[u8]) -> core::result::Result<(), crate::BackendError> {
         if self.fail.load(Ordering::Acquire) {
             self.failed.fetch_add(1, Ordering::AcqRel);
-            return Err(std::io::Error::other(
-                "injected debug-owner writeback failure",
-            ));
+            return Err(std::io::Error::other("injected debug-owner writeback failure").into());
         }
         self.inner.write(at, data)
     }

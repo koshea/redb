@@ -3,7 +3,6 @@
 use super::native_prepared_reclamation_test_support::*;
 use super::*;
 use crate::ReadableDatabase;
-#[cfg(feature = "experimental-api-5")]
 use crate::ReadableTable;
 use crate::tree_store::NativeKeyPathError;
 

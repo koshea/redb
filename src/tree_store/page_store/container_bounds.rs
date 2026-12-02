@@ -326,6 +326,6 @@ pub(super) fn btree_insert_growth<K, V>(
     })
 }
 
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 #[path = "container_bounds_tests.rs"]
 mod tests;

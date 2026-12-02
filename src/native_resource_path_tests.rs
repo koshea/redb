@@ -1,7 +1,6 @@
 //! Actual native read/epoch-bound resource paths, never a complete write quote.
 // req: STO-020, PRJ-004, REC-001
 use super::*;
-#[cfg(feature = "experimental-api-5")]
 use crate::ReadableTable;
 use crate::transaction_tracker::NativeResourcePlanningRefusal;
 use crate::tree_store::{CompiledPathVisits, NativeKeyPathError, NativePreparedNormalKey};

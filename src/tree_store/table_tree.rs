@@ -832,12 +832,10 @@ impl TableTreeMut {
                 definition.set_header(*updated_root, *updated_length);
             }
             if let Some(new_root) =
-                definition.pack_tree(&self.page_allocator, &*self.freed_pages, budget)?
+                definition.pack_tree(&self.page_allocator, &self.freed_pages, budget)?
             {
-                self.pending_table_updates.insert(
-                    entry.key(),
-                    (Some(new_root), definition.get_length(), true),
-                );
+                self.pending_table_updates
+                    .insert(entry.key(), (Some(new_root), definition.get_length(), true));
                 packed = true;
             }
         }

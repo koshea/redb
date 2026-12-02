@@ -1,6 +1,6 @@
-use crate::error::LockResultExt;
 use crate::db::{ConcurrencyMode, TransactionGuard};
 use crate::error::CommitError;
+use crate::error::LockResultExt;
 use crate::multimap_table::ReadOnlyUntypedMultimapTable;
 use crate::sealed::Sealed;
 use crate::sync::Mutex;
@@ -1257,8 +1257,8 @@ impl WriteTransaction {
         if !self.checked_source_immediate {
             return Err(crate::tree_store::source_owner_refused());
         }
-        let tables = self.tables.lock()?;
-        let original = tables.freed_pages.lock()?;
+        let tables = self.tables.lock().or_poisoned()?;
+        let original = tables.freed_pages.lock().or_poisoned()?;
         let mut local = crate::tree_store::NativeLocalPageVec::default();
         tables
             .table_tree
@@ -1317,7 +1317,8 @@ impl WriteTransaction {
         }
         if !self
             .reclamation
-            .lock().or_poisoned()?
+            .lock()
+            .or_poisoned()?
             .as_ref()
             .is_some_and(|budget| budget.allocated.is_some())
         {
@@ -1350,11 +1351,19 @@ impl WriteTransaction {
         }
         {
             let tables = self.tables.lock().or_poisoned()?;
-            tables.freed_pages.lock().or_poisoned()?.require_fixed_local_integrity()?;
+            tables
+                .freed_pages
+                .lock()
+                .or_poisoned()?
+                .require_fixed_local_integrity()?;
         }
         {
             let system = self.system_tables.lock().or_poisoned()?;
-            system.freed_pages.lock().or_poisoned()?.require_fixed_local_integrity()?;
+            system
+                .freed_pages
+                .lock()
+                .or_poisoned()?
+                .require_fixed_local_integrity()?;
         }
         Ok(())
     }

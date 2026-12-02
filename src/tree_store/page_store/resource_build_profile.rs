@@ -9,7 +9,7 @@ impl NativeResourceBuildProfile {
     pub(super) fn require() -> Result<Self, ContainerBoundError> {
         if cfg!(all(
             redb_resource_layout_supported,
-            not(redb_no_std),
+            feature = "std",
             target_arch = "x86_64",
             target_pointer_width = "64",
             target_feature = "sse2",
@@ -25,7 +25,7 @@ impl NativeResourceBuildProfile {
 }
 
 // req: STO-020, PRJ-004, REC-001
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 mod tests {
     use super::NativeResourceBuildProfile;
     #[test]

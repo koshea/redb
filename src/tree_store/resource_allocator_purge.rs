@@ -99,7 +99,7 @@ impl NativeAllocatorPurgeWork {
     pub(crate) fn fetched(&self) -> u64 {
         self.fetches
     }
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn shorten_for_test(&mut self, fetches: u64, bytes: u64, keys: u64) {
         self.fetches_left = self.fetches_left.min(fetches);
         self.bytes_left = self.bytes_left.min(bytes);
@@ -322,7 +322,7 @@ impl Btree<AllocatorStateKey, &'static [u8]> {
     }
 }
 
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 impl Btree<AllocatorStateKey, &'static [u8]> {
     pub(crate) fn alter_allocator_purge_header_for_test(&mut self, checksum: bool) {
         let root = self.root.as_mut().unwrap();

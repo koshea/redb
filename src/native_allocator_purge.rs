@@ -84,7 +84,7 @@ impl<'read, 'epoch, 'tracker> NativeSystemRead<'read, 'epoch, 'tracker> {
 impl<'system, 'read, 'epoch, 'tracker> NativeAllocatorPurgeSeed<'system, 'read, 'epoch, 'tracker> {
     // Actual owning numeric root size, not a decoded/independently paired root.
     // This performs no page fetch or native allocation.
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(crate) fn root_page_bytes_for_test(&self) -> PathResult<Option<usize>> {
         self.actual.require_current()?;
         self.root
@@ -146,7 +146,7 @@ pub(crate) struct NativePreparedSystemResources<'read, 'epoch, 'tracker> {
     definition_path_upper: (usize, u64),
 }
 impl NativePreparedSystemResources<'_, '_, '_> {
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(super) fn detachment_state_for_test(
         &self,
     ) -> (
@@ -179,7 +179,7 @@ impl NativePreparedSystemResources<'_, '_, '_> {
         self.reclamation.selected_records()
     }
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 pub(super) struct NativeDetachedSystemResources<'work> {
     reclamation: super::NativeDetachedReclamation<'work>,
     purge: NativeAllocatorPurgeFacts,
@@ -187,7 +187,7 @@ pub(super) struct NativeDetachedSystemResources<'work> {
     allocator_root: Option<BtreeHeader>,
     definition_path_upper: (usize, u64),
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl NativeDetachedSystemResources<'_> {
     pub(super) fn phase_forests(
         &self,
@@ -203,7 +203,7 @@ impl NativeDetachedSystemResources<'_> {
         self.reclamation.take_for_fixed_writer(claim)
     }
 
-    #[cfg(all(test, not(redb_no_std)))]
+    #[cfg(all(test, feature = "std"))]
     pub(super) fn detachment_state_for_test(
         &self,
     ) -> (
@@ -227,7 +227,7 @@ impl NativeDetachedSystemResources<'_> {
         &self.purge
     }
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl<'read, 'epoch, 'work> NativePreparedSystemResources<'read, 'epoch, 'work> {
     pub(super) fn reclamation_resolver(&self) -> crate::tree_store::PageResolver {
         self.reclamation.read.tree.read_page_resolver()
@@ -255,7 +255,7 @@ impl Drop for NativePreparedSystemResources<'_, '_, '_> {
 // Closed owning choice only: existing ordinary preparation remains unchanged.
 enum NativeSystemPreparationMode {
     Existing,
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     WithFreedFrontiers,
 }
 impl<'read, 'epoch, 'tracker> NativeSystemRead<'read, 'epoch, 'tracker> {
@@ -265,7 +265,7 @@ impl<'read, 'epoch, 'tracker> NativeSystemRead<'read, 'epoch, 'tracker> {
     ) -> PathResult<NativePreparedSystemResources<'read, 'epoch, 'tracker>> {
         self.prepare_system_resources_impl(budget, NativeSystemPreparationMode::Existing)
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(crate) fn prepare_system_resources_with_freed_frontiers(
         self,
         budget: &mut ReclamationBudget,
@@ -298,7 +298,7 @@ impl<'read, 'epoch, 'tracker> NativeSystemRead<'read, 'epoch, 'tracker> {
         // release, then revalidates genuine original Read/Epoch/root stamps.
         let reclamation = match mode {
             NativeSystemPreparationMode::Existing => self.prepare_reclamation(budget)?,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             NativeSystemPreparationMode::WithFreedFrontiers => {
                 self.prepare_reclamation_with_freed_frontiers(budget)?
             }
@@ -342,6 +342,6 @@ impl Drop for NativeAllocatorPurgeObservation<'_, '_, '_, '_> {
     fn drop(&mut self) {}
 }
 
-#[cfg(all(test, not(redb_no_std)))]
+#[cfg(all(test, feature = "std"))]
 #[path = "native_allocator_purge_tests.rs"]
 mod tests;

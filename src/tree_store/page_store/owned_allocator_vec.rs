@@ -3,18 +3,18 @@
 //! The normal allocator parser and bitmap algorithms stay the sole semantic
 //! owners. Guarded storage can only be installed before native growth/resize;
 //! this private component does not activate a complete Source writer.
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 use super::page_resources::{NativeControlAllocation, NativePageResources};
 use alloc::vec::Vec;
 use core::ops::{Deref, DerefMut, RangeBounds};
 
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 #[derive(Default)]
 pub(super) struct NativeOrdinaryAllocatorHandoff {
     #[cfg(test)]
     pub(super) fail_after: Option<usize>,
 }
-#[cfg(not(redb_no_std))]
+#[cfg(feature = "std")]
 impl NativeOrdinaryAllocatorHandoff {
     fn before_backing_reserve(&mut self) -> crate::Result<()> {
         #[cfg(test)]
@@ -31,7 +31,7 @@ impl NativeOrdinaryAllocatorHandoff {
 pub(super) struct NativeOwnedAllocatorVec<T> {
     values: Vec<T>,
     // Actual backing always retires before its numerical control.
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     allocation: Option<NativeControlAllocation>,
 }
 impl<T> Default for NativeOwnedAllocatorVec<T> {
@@ -43,7 +43,7 @@ impl<T> From<Vec<T>> for NativeOwnedAllocatorVec<T> {
     fn from(values: Vec<T>) -> Self {
         Self {
             values,
-            #[cfg(not(redb_no_std))]
+            #[cfg(feature = "std")]
             allocation: None,
         }
     }
@@ -65,14 +65,14 @@ impl<T> NativeOwnedAllocatorVec<T> {
         self.values.capacity()
     }
     pub(super) fn push(&mut self, value: T) {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if self.allocation.is_some() {
             assert!(self.values.len() < self.values.capacity());
         }
         self.values.push(value);
     }
     pub(super) fn insert(&mut self, index: usize, value: T) {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if self.allocation.is_some() {
             assert!(self.values.len() < self.values.capacity());
         }
@@ -82,7 +82,7 @@ impl<T> NativeOwnedAllocatorVec<T> {
     where
         T: Clone,
     {
-        #[cfg(not(redb_no_std))]
+        #[cfg(feature = "std")]
         if self.allocation.is_some() {
             assert!(count <= self.values.capacity());
         }
@@ -91,7 +91,7 @@ impl<T> NativeOwnedAllocatorVec<T> {
     pub(super) fn drain<R: RangeBounds<usize>>(&mut self, range: R) -> alloc::vec::Drain<'_, T> {
         self.values.drain(range)
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn source(count: usize, resources: &NativePageResources) -> crate::Result<Self> {
         use super::{container_bounds, page_resources::refused};
         let bound = container_bounds::vector_storage::<T>(count).map_err(|_| refused())?;
@@ -104,7 +104,7 @@ impl<T> NativeOwnedAllocatorVec<T> {
             allocation: Some(allocation),
         })
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn prepare_capacity(
         &mut self,
         count: usize,
@@ -131,7 +131,7 @@ impl<T> NativeOwnedAllocatorVec<T> {
         drop(old); // old Vec, then old allowance; child owners moved intact
         Ok(())
     }
-    #[cfg(not(redb_no_std))]
+    #[cfg(feature = "std")]
     pub(super) fn handoff_ordinary(
         &mut self,
         handoff: &mut NativeOrdinaryAllocatorHandoff,

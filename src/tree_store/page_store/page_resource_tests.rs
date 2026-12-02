@@ -1,28 +1,28 @@
 //! Component tests: actual native page aliases, not complete reopen/write plans.
 use super::super::page_resources::NativePageResources;
 use super::*;
-use crate::io;
+use crate::BackendError;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
 #[derive(Debug)]
 struct CountingBackend(Arc<AtomicUsize>);
 impl StorageBackend for CountingBackend {
-    fn len(&self) -> core::result::Result<u64, io::Error> {
+    fn len(&self) -> core::result::Result<u64, BackendError> {
         Ok(8192)
     }
-    fn read(&self, _: u64, bytes: &mut [u8]) -> core::result::Result<(), io::Error> {
+    fn read(&self, _: u64, bytes: &mut [u8]) -> core::result::Result<(), BackendError> {
         self.0.fetch_add(1, Ordering::SeqCst);
         bytes.fill(7);
         Ok(())
     }
-    fn set_len(&self, _: u64) -> core::result::Result<(), io::Error> {
-        Err(io::invalid_input("read-only test"))
+    fn set_len(&self, _: u64) -> core::result::Result<(), BackendError> {
+        Err(BackendError::invalid_input("read-only test"))
     }
-    fn write(&self, _: u64, _: &[u8]) -> core::result::Result<(), io::Error> {
-        Err(io::invalid_input("read-only test"))
+    fn write(&self, _: u64, _: &[u8]) -> core::result::Result<(), BackendError> {
+        Err(BackendError::invalid_input("read-only test"))
     }
-    fn sync_data(&self) -> core::result::Result<(), io::Error> {
-        Err(io::invalid_input("read-only test"))
+    fn sync_data(&self) -> core::result::Result<(), BackendError> {
+        Err(BackendError::invalid_input("read-only test"))
     }
 }
 

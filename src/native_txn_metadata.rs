@@ -3,6 +3,7 @@
 //! Capacity inputs must come from the actual complete recipe theorem; the
 //! closed production factory remains inactive until that theorem is joined.
 use super::*;
+use crate::error::LockResultExt;
 use crate::tree_store::{NativePageResources, NativeTxnNameMap};
 
 pub(super) struct NativePreparedNamespace {
@@ -153,12 +154,12 @@ impl<'db> NativePreparedTxnMetadata<'db> {
         // Check actual buffer controls/families, not merely the maps' pool.
         // Independent locks die before any namespace/table mutation.
         {
-            let data = self.data.freed.lock()?;
+            let data = self.data.freed.lock().or_poisoned()?;
             data.require_prepared_data_freed(resources, self.data_freed_capacity)?;
             data.require_fixed_local_storage(resources)?;
         }
         {
-            let system = self.system.freed.lock()?;
+            let system = self.system.freed.lock().or_poisoned()?;
             system.require_prepared_system_freed(resources, self.system_freed_capacity)?;
             system.require_fixed_local_storage(resources)?;
         }

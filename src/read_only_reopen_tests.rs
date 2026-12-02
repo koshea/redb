@@ -39,9 +39,6 @@ fn maintenance(path: &std::path::Path) -> ReadOnlyDatabase {
     {
         let read = database.begin_read().unwrap();
         let rows = read.open_table(ROWS).unwrap();
-        #[cfg(not(feature = "experimental-api-5"))]
-        let range = rows.range_owned::<&[u8]>(..).unwrap();
-        #[cfg(feature = "experimental-api-5")]
         let range = rows.range_owned(..).unwrap();
         for row in range {
             row.unwrap();
@@ -104,11 +101,6 @@ fn native_readonly_handoff_refuses_bare_page_alias_after_transaction_teardown() 
     let guard = {
         let read = database.begin_read().unwrap();
         let rows = read.open_table(ROWS).unwrap();
-        #[cfg(not(feature = "experimental-api-5"))]
-        {
-            rows.get(0u32.to_be_bytes().as_slice()).unwrap().unwrap()
-        }
-        #[cfg(feature = "experimental-api-5")]
         {
             rows.get_owned(0u32.to_be_bytes().as_slice())
                 .unwrap()
@@ -191,7 +183,6 @@ fn native_readonly_plan_rejects_key_capacity_before_native_range_allocation() {
     assert!(rows.get(&0u32.to_be_bytes()).unwrap().is_some());
 }
 
-#[cfg(not(feature = "experimental-api-5"))]
 #[test]
 fn native_readonly_handoff_refuses_zero_bytes_before_final_page_control_retirement() {
     use std::sync::Barrier;
@@ -203,7 +194,9 @@ fn native_readonly_handoff_refuses_zero_bytes_before_final_page_control_retireme
     let guard = {
         let read = database.begin_read().unwrap();
         let rows = read.open_table(ROWS).unwrap();
-        rows.get(0u32.to_be_bytes().as_slice()).unwrap().unwrap()
+        rows.get_owned(0u32.to_be_bytes().as_slice())
+            .unwrap()
+            .unwrap()
     };
     let plan = database.plan_read_only_reopen().unwrap();
     let arrived = Arc::new(Barrier::new(2));
@@ -361,7 +354,7 @@ fn native_readonly_original_descriptor_excludes_native_and_legacy_writers_throug
     fn excluded(path: &std::path::Path) {
         // Only an independent writer probe opens read/write. The actual
         // maintenance and planned readers use the original File::open below.
-        let native_writer = FileBackend::new(descriptor(path)).unwrap();
+        let native_writer = FileBackend::new(descriptor(path));
         assert!(
             !native_writer
                 .try_lock_range(Bound::Unbounded, Bound::Unbounded)
@@ -436,7 +429,7 @@ fn native_readonly_original_descriptor_excludes_native_and_legacy_writers_throug
         excluded(&path);
     }
     drop(planned);
-    let native_writer = FileBackend::new(descriptor(&path)).unwrap();
+    let native_writer = FileBackend::new(descriptor(&path));
     assert!(
         native_writer
             .try_lock_range(Bound::Unbounded, Bound::Unbounded)

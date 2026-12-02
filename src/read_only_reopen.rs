@@ -551,9 +551,6 @@ impl PlannedBytesTable<'_> {
             check_key(key)?;
         }
         let lower = start.map_or(Bound::Unbounded, Bound::Included);
-        #[cfg(not(feature = "experimental-api-5"))]
-        let inner = self.inner.range_owned::<&[u8]>((lower, Bound::Unbounded))?;
-        #[cfg(feature = "experimental-api-5")]
         let inner = self.inner.range_owned((lower, Bound::Unbounded))?;
         Ok(PlannedByteRange {
             inner,

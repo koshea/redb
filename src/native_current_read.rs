@@ -156,6 +156,6 @@ impl Database {
     }
 }
 
-#[cfg(all(test, not(feature = "logging"), not(feature = "experimental-api-5")))]
+#[cfg(all(test, not(feature = "logging")))]
 #[path = "native_current_read_tests.rs"]
 mod tests;
